@@ -12,7 +12,7 @@ homepage = "https://github.com/PolymeshAssociation/polymesh-api"
 [dependencies]
 polymesh-api = { workspace = true, default-features = false, features = ["rpc", "v14"] }
 
-tokio = { version = "1.19", default-features = false, features = ["rt"] }
+tokio = { version = "1.19", default-features = false, features = ["rt", "time"] }
 
 serde_json = { workspace = true, features = ["preserve_order"] }
 serde = { workspace = true }
@@ -22,6 +22,10 @@ codec = { version = "3", package = "parity-scale-codec", default-features = fals
 
 [features]
 default = [ "std", "serde", "polymesh_v7" ]
+
+# Support chains without the Sudo pallet (e.g. Testnet), where new accounts
+# must self-register instead of being onboarded by a registrar.
+no_sudo = []
 
 polymesh_v7 = ["polymesh-api/polymesh_v7"]
 

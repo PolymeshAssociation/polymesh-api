@@ -1,19 +1,27 @@
 use std::collections::HashMap;
 
-use polymesh_api::polymesh::types::polymesh_primitives::secondary_key::ExtrinsicPermissions;
+#[cfg(feature = "no_sudo")]
+use sp_runtime::{codec::Encode, MultiSignature};
+
 use polymesh_api::{
   client::{AccountId, AssetId, IdentityId},
   polymesh::types::polymesh_primitives::{
-    secondary_key::{KeyRecord, Permissions, SecondaryKey},
+    secondary_key::{ExtrinsicPermissions, KeyRecord, Permissions, SecondaryKey},
     subset::SubsetRestriction,
     ticker::Ticker,
   },
   Api,
 };
+#[cfg(feature = "no_sudo")]
+use polymesh_api::{
+  client::{BytesPayload, Encoded, Signer},
+  polymesh::types::{polymesh_primitives::identity::SecondaryKeyWithAuth, primitive_types::H512},
+};
 use polymesh_api_client_extras::*;
 
 use crate::*;
 
+#[cfg(not(feature = "no_sudo"))]
 async fn get_sudo_signer(api: &Api, signer: &DbAccountSigner) -> Option<DbAccountSigner> {
   api.query().sudo().key().await.ok()?.and_then(|key| {
     if key == signer.account() {
@@ -22,6 +30,11 @@ async fn get_sudo_signer(api: &Api, signer: &DbAccountSigner) -> Option<DbAccoun
       None
     }
   })
+}
+
+#[cfg(feature = "no_sudo")]
+async fn get_sudo_signer(_api: &Api, _signer: &DbAccountSigner) -> Option<DbAccountSigner> {
+  None
 }
 
 pub struct PolymeshTester {
@@ -106,6 +119,9 @@ impl PolymeshTester {
   pub async fn user(&mut self, name: &str) -> Result<User> {
     let mut user = self.get_user(name)?;
     if user.did.is_none() {
+      #[cfg(feature = "no_sudo")]
+      let did = self.register_user_without_sudo(&mut user).await?;
+      #[cfg(not(feature = "no_sudo"))]
       let did = self.register_and_fund(user.account()).await?;
       user.did = Some(did);
       self.set_user_did(name, did);
@@ -135,6 +151,21 @@ impl PolymeshTester {
   /// Get the users if they exist, or create them.  Make sure the users
   /// have identities.
   pub async fn users_with_secondary_keys(&mut self, names: &[(&str, usize)]) -> Result<Vec<User>> {
+    #[cfg(feature = "no_sudo")]
+    {
+      self.users_with_secondary_keys_without_sudo(names).await
+    }
+    #[cfg(not(feature = "no_sudo"))]
+    {
+      self.users_with_secondary_keys_with_sudo(names).await
+    }
+  }
+
+  #[cfg(not(feature = "no_sudo"))]
+  async fn users_with_secondary_keys_with_sudo(
+    &mut self,
+    names: &[(&str, usize)],
+  ) -> Result<Vec<User>> {
     let mut users = Vec::new();
     let mut accounts = Vec::new();
     for (name, sk) in names {
@@ -337,6 +368,270 @@ impl PolymeshTester {
       }
     }
     Ok(users)
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn users_with_secondary_keys_without_sudo(
+    &mut self,
+    names: &[(&str, usize)],
+  ) -> Result<Vec<User>> {
+    let mut users = Vec::new();
+    for (name, sk) in names {
+      let mut user = self.get_user(name)?;
+      if user.secondary_keys.len() < *sk {
+        for idx in 0..*sk {
+          let sk = self.new_signer_idx(name, idx)?;
+          user.secondary_keys.push(sk);
+        }
+        self.update_user(name, &user);
+      }
+      users.push(user);
+    }
+    self.load_dids(users.as_mut_slice()).await?;
+    for (idx, user) in users.iter_mut().enumerate() {
+      let name = names[idx].0;
+      let did = match user.did {
+        Some(did) => {
+          // Existing user: make sure it is funded and has its secondary keys.
+          let init_polyx = self.init_polyx;
+          self.fund_from_cdd(user.account(), init_polyx).await?;
+          self.add_secondary_keys_without_sudo(user, did).await?;
+          let init_polyx = self.init_polyx;
+          self.fund_secondary_keys_from_cdd(user, init_polyx).await?;
+          did
+        }
+        None => self.register_user_without_sudo(user).await?,
+      };
+      user.did = Some(did);
+      self.set_user_did(name, did);
+    }
+    Ok(users)
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn register_user_without_sudo(&mut self, user: &mut User) -> Result<IdentityId> {
+    let account = user.account();
+    let init_polyx = self.init_polyx;
+    // The account may have been registered concurrently.
+    if let Some(did) = self.get_did(account.clone()).await? {
+      user.did = Some(did);
+      self.fund_from_cdd(account, init_polyx).await?;
+      self.add_secondary_keys_without_sudo(user, did).await?;
+      self.fund_secondary_keys_from_cdd(user, init_polyx).await?;
+      return Ok(did);
+    }
+    // Fund the account just enough to pay for self-registration.  On Testnet,
+    // `self_register_did` also gives the new identity its initial POLYX, so
+    // the top-up below is usually a no-op there.
+    eprintln!("[tester] self-register {account:?}: funding onboarding balance");
+    let onboarding_amount = ONBOARDING_POLYX.max(MIN_SELF_REGISTER_POLYX);
+    self
+      .fund_from_cdd(account.clone(), onboarding_amount)
+      .await?;
+    // Make sure the funding is visible before submitting the self-register call.
+    // The call needs enough balance to pay its fee.
+    let balance = self.get_account_balance(account.clone()).await?;
+    if balance < MIN_SELF_REGISTER_POLYX {
+      return Err(polymesh_api::client::Error::ExtrinsicError(format!(
+        "Account {account:?} has only {balance} POLYX; need at least {MIN_SELF_REGISTER_POLYX} for self-register"
+      ))
+      .into());
+    }
+    eprintln!("[tester] self-register {account:?}: funded balance={balance}, submitting");
+    let mut res = self
+      .api
+      .call()
+      .identity()
+      .self_register_did()?
+      .submit_and_watch(&mut user.primary_key)
+      .await?;
+    eprintln!(
+      "[tester] self-register {account:?}: submitted hash={:?}",
+      res.hash()
+    );
+    let did = match get_identity_id(&mut res).await? {
+      Some(did) => {
+        res.ok().await?;
+        if res.wait_finalized().await?.is_none() {
+          return Err(
+            polymesh_api::client::Error::ExtrinsicError(format!(
+              "Self-register transaction {:?} was not finalized",
+              res.hash()
+            ))
+            .into(),
+          );
+        }
+        did
+      }
+      None => {
+        // If another process registered the account concurrently, use that DID.
+        if let Some(did) = self.get_did(account.clone()).await? {
+          did
+        } else {
+          eprintln!(
+            "[tester] self-register {account:?}: not included status={:?} hash={:?}",
+            res.status(),
+            res.hash()
+          );
+          res.ok().await?;
+          return Err(
+            polymesh_api::client::Error::ExtrinsicError(format!(
+              "Failed to self-register DID for {account:?}"
+            ))
+            .into(),
+          );
+        }
+      }
+    };
+    user.did = Some(did);
+    eprintln!("[tester] self-register {account:?}: registered, checking initial balance");
+    // `self_register_did` gives Testnet identities their initial POLYX; top up
+    // when connected to a chain where it doesn't.
+    self.fund_from_cdd(account, init_polyx).await?;
+    eprintln!("[tester] self-register {account:?}: initial balance ok");
+    self.add_secondary_keys_without_sudo(user, did).await?;
+    self.fund_secondary_keys_from_cdd(user, init_polyx).await?;
+    Ok(did)
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn add_secondary_keys_without_sudo(
+    &mut self,
+    user: &mut User,
+    did: IdentityId,
+  ) -> Result<()> {
+    if user.secondary_keys.is_empty() {
+      return Ok(());
+    }
+    let now = self.api.query().timestamp().now().await?;
+    let expires_at = now + 3_600_000;
+    let nonce = self
+      .api
+      .query()
+      .identity()
+      .off_chain_authorization_nonce(did)
+      .await?;
+    let auth = ChainScopedMessage::new(
+      &self.api,
+      nonce,
+      IDENTITY_ADD_SECONDARY_KEY_LABEL,
+      Some(expires_at),
+      did,
+    )
+    .await?;
+    let payload = BytesPayload(Encoded::from(&auth)).encode();
+    let mut keys: Vec<SecondaryKeyWithAuth<AccountId>> = Vec::new();
+    for sk in &user.secondary_keys {
+      match sk.sign(&payload).await? {
+        MultiSignature::Sr25519(sig) => keys.push(SecondaryKeyWithAuth {
+          secondary_key: SecondaryKey {
+            key: sk.account(),
+            permissions: Permissions {
+              asset: SubsetRestriction::Whole,
+              extrinsic: ExtrinsicPermissions::Whole,
+              portfolio: SubsetRestriction::Whole,
+            },
+          },
+          auth_signature: H512(sig.0),
+        }),
+        _ => {
+          return Err(
+            polymesh_api::client::Error::ExtrinsicError(
+              "Only Sr25519 secondary keys are supported without sudo".into(),
+            )
+            .into(),
+          )
+        }
+      }
+    }
+    // Skip keys that are already linked (e.g. from a previous run).
+    let mut unlinked = Vec::new();
+    for key in keys {
+      if self.get_did(key.secondary_key.key.clone()).await?.is_none() {
+        unlinked.push(key);
+      }
+    }
+    if unlinked.is_empty() {
+      return Ok(());
+    }
+    let mut res = self
+      .api
+      .call()
+      .identity()
+      .add_secondary_keys_with_authorization(unlinked, expires_at)?
+      .submit_and_watch(&mut user.primary_key)
+      .await?;
+    res.ok().await?;
+    if res.wait_finalized().await?.is_none() {
+      return Err(
+        polymesh_api::client::Error::ExtrinsicError(format!(
+          "Add secondary keys transaction {:?} was not finalized",
+          res.hash()
+        ))
+        .into(),
+      );
+    }
+    Ok(())
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn fund_from_cdd(&mut self, account: AccountId, target: u128) -> Result<()> {
+    self.fund_accounts_from_cdd(&[account], target).await
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn fund_secondary_keys_from_cdd(&mut self, user: &User, target: u128) -> Result<()> {
+    let accounts = user
+      .secondary_keys
+      .iter()
+      .map(|sk| sk.account())
+      .collect::<Vec<_>>();
+    self.fund_accounts_from_cdd(&accounts, target).await
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn fund_accounts_from_cdd(&mut self, accounts: &[AccountId], target: u128) -> Result<()> {
+    let mut calls: Vec<polymesh_api::polymesh::types::runtime::RuntimeCall> = Vec::new();
+    for account in accounts {
+      let balance = self.get_account_balance(account.clone()).await?;
+      if balance < target {
+        calls.push(
+          self
+            .api
+            .call()
+            .balances()
+            .transfer_with_memo(account.clone().into(), target - balance, None)?
+            .into(),
+        );
+      }
+    }
+    if calls.is_empty() {
+      return Ok(());
+    }
+    let mut res = self
+      .api
+      .call()
+      .utility()
+      .force_batch(calls)?
+      .submit_and_watch(&mut self.cdd)
+      .await?;
+    res.ok().await?;
+    if res.wait_finalized().await?.is_none() {
+      return Err(
+        polymesh_api::client::Error::ExtrinsicError(format!(
+          "Funding transaction {:?} was not finalized",
+          res.hash()
+        ))
+        .into(),
+      );
+    }
+    Ok(())
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn get_account_balance(&self, account: AccountId) -> Result<u128> {
+    let info = self.api.query().system().account(account).await?;
+    Ok(info.data.free)
   }
 
   pub async fn key_records(&self, account: AccountId) -> Result<Option<KeyRecord<AccountId>>> {

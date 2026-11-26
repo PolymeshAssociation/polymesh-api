@@ -1,17 +1,14 @@
 use core::ops::{Deref, DerefMut};
 
-use polymesh_api::{
-  client::{dev, AccountId, DefaultSigner, IdentityId, Result, Signer},
-  polymesh::types::{
-    frame_system::AccountInfo,
-    polymesh_primitives::secondary_key::KeyRecord,
-  },
-  Api,
-};
-#[cfg(not(feature = "polymesh_v8"))]
-use polymesh_api::polymesh::types::pallet_balances::AccountData;
 #[cfg(feature = "polymesh_v8")]
 use polymesh_api::polymesh::types::pallet_balances::types::AccountData;
+#[cfg(not(feature = "polymesh_v8"))]
+use polymesh_api::polymesh::types::pallet_balances::AccountData;
+use polymesh_api::{
+  client::{dev, AccountId, DefaultSigner, IdentityId, Result, Signer},
+  polymesh::types::{frame_system::AccountInfo, polymesh_primitives::secondary_key::KeyRecord},
+  Api,
+};
 
 use crate::*;
 
@@ -32,6 +29,7 @@ impl PolymeshHelper {
     })
   }
 
+  #[cfg(not(feature = "no_sudo"))]
   async fn batch_load_did_balance(&self, users: &mut [PolymeshUser]) -> Result<Vec<u128>> {
     let mut balances = Vec::with_capacity(users.len());
     for users in users.chunks_mut(200) {
@@ -108,6 +106,18 @@ impl PolymeshHelper {
   }
 
   async fn onboard_users(&mut self, users: &mut [PolymeshUser]) -> Result<()> {
+    #[cfg(feature = "no_sudo")]
+    {
+      self.onboard_users_without_sudo(users).await
+    }
+    #[cfg(not(feature = "no_sudo"))]
+    {
+      self.onboard_users_with_sudo(users).await
+    }
+  }
+
+  #[cfg(not(feature = "no_sudo"))]
+  async fn onboard_users_with_sudo(&mut self, users: &mut [PolymeshUser]) -> Result<()> {
     let mut batches = Vec::new();
     for users in users.chunks_mut(200) {
       let balances = self.batch_load_did_balance(users).await?;
@@ -186,6 +196,87 @@ impl PolymeshHelper {
     Ok(())
   }
 
+  #[cfg(feature = "no_sudo")]
+  async fn onboard_users_without_sudo(&mut self, users: &mut [PolymeshUser]) -> Result<()> {
+    let init_polyx = self.init_polyx;
+    for user in users.iter_mut() {
+      if user.did.is_none() {
+        // Fund the account just enough to pay for self-registration.  On
+        // Testnet, `self_register_did` also gives the new identity its initial
+        // POLYX, so the top-up below is usually a no-op there.
+        let onboarding_amount = ONBOARDING_POLYX.max(MIN_SELF_REGISTER_POLYX);
+        self
+          .fund_from_cdd(user.account(), onboarding_amount)
+          .await?;
+        // Ensure the funding is visible before submitting the self-register call.
+        let balance = self.get_account_balance(user.account()).await?;
+        if balance < MIN_SELF_REGISTER_POLYX {
+          return Err(polymesh_api::client::Error::ExtrinsicError(format!(
+            "Account {:?} has only {balance} POLYX; need at least {MIN_SELF_REGISTER_POLYX} for self-register",
+            user.account()
+          ))
+          .into());
+        }
+        let mut res = self
+          .api
+          .call()
+          .identity()
+          .self_register_did()?
+          .execute(&mut user.signer)
+          .await?;
+        match get_identity_id(&mut res).await? {
+          Some(did) => {
+            res.ok().await?;
+            res.wait_finalized().await?;
+            user.did = Some(did);
+          }
+          None => {
+            // The account may have been onboarded concurrently; check the
+            // chain before deciding that the extrinsic failed.
+            if let Some(did) = self.get_did(user.account()).await? {
+              user.did = Some(did);
+            } else {
+              res.ok().await?;
+            }
+          }
+        }
+      }
+      // Make sure every user ends up with the configured starting balance.
+      self.fund_from_cdd(user.account(), init_polyx).await?;
+    }
+    // Get new identities (and refresh any that were already onboarded).
+    self.batch_load_dids(users).await?;
+    Ok(())
+  }
+
+  #[cfg(feature = "no_sudo")]
+  async fn fund_from_cdd(&mut self, account: AccountId, target: u128) -> Result<()> {
+    let balance = self.get_account_balance(account.clone()).await?;
+    if balance >= target {
+      return Ok(());
+    }
+    let mut res = self
+      .api
+      .call()
+      .balances()
+      .transfer_with_memo(account.into(), target - balance, None)?
+      .execute(&mut self.cdd)
+      .await?;
+    res.ok().await?;
+    // The transaction pool validates the next nonce against a finalized snapshot.  Wait for
+    // finalization so the next funding transaction cannot be rejected as a future nonce.
+    if res.wait_finalized().await?.is_none() {
+      return Err(
+        polymesh_api::client::Error::ExtrinsicError(format!(
+          "Funding transaction {:?} was not finalized",
+          res.hash()
+        ))
+        .into(),
+      );
+    }
+    Ok(())
+  }
+
   pub async fn key_records(&self, account: AccountId) -> Result<Option<KeyRecord<AccountId>>> {
     Ok(self.api.query().identity().key_records(account).await?)
   }
@@ -222,6 +313,7 @@ impl PolymeshHelper {
       .map(|info| info.data.free)
   }
 
+  #[cfg(not(feature = "no_sudo"))]
   async fn get_did_and_balance(
     &self,
     account: AccountId,

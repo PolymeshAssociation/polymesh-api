@@ -20,6 +20,15 @@ pub use user::*;
 
 pub const ONE_POLYX: u128 = 1_000_000;
 
+/// Minimum amount of POLYX sent to a new account so it can pay for
+/// `Identity.self_register_did` on chains without Sudo.
+pub const ONBOARDING_POLYX: u128 = 200_000; // 0.2 POLYX
+
+/// Minimum balance required before submitting `Identity.self_register_did`.
+///
+/// Keep this above the fee for the call.
+pub const MIN_SELF_REGISTER_POLYX: u128 = ONBOARDING_POLYX;
+
 pub type Moment = u64;
 pub type AuthorizationNonce = u64;
 

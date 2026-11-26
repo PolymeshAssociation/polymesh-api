@@ -192,9 +192,10 @@ impl<Api: ChainApi> TransactionResults<Api> {
   pub async fn ok(&mut self) -> Result<()> {
     match self.extrinsic_result().await? {
       Some(res) => res.ok(),
-      None => Err(Error::ExtrinsicError(
-        "Failed to get extrinsic results".into(),
-      )),
+      None => Err(Error::ExtrinsicError(format!(
+        "Failed to get extrinsic results (status: {:?})",
+        self.status
+      ))),
     }
   }
 
