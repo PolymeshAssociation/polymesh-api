@@ -123,7 +123,7 @@ fn spec_version_string(spec_version: u32) -> String {
     "{}.{}.{}",
     spec_version / 1_000_000,
     (spec_version / 1_000) % 1_000,
-    spec_version % 1_000
+    (spec_version % 1_000) / 10
   )
 }
 
@@ -153,7 +153,9 @@ fn set_code_hash(code: &[u8]) -> String {
   let mut hasher = Blake2bVar::new(32).expect("valid blake2 output size");
   hasher.update(&preimage);
   let mut hash = [0u8; 32];
-  hasher.finalize_variable(&mut hash).expect("valid blake2 output size");
+  hasher
+    .finalize_variable(&mut hash)
+    .expect("valid blake2 output size");
   format!("0x{}", hex::encode(hash))
 }
 
@@ -163,10 +165,9 @@ fn load_runtime_details(wasm_path: &str) -> Result<RuntimeDetails> {
   if !path.exists() {
     return Err(anyhow!("WASM file not found: {}", wasm_path));
   }
-  let loader = wasm_loader::WasmLoader::load_from_source(&wasm_loader::Source::File(
-    path.to_path_buf(),
-  ))
-  .with_context(|| format!("Failed to load WASM file: {}", wasm_path))?;
+  let loader =
+    wasm_loader::WasmLoader::load_from_source(&wasm_loader::Source::File(path.to_path_buf()))
+      .with_context(|| format!("Failed to load WASM file: {}", wasm_path))?;
 
   let code = loader.original_bytes().clone();
   if code.is_empty() {
@@ -198,7 +199,11 @@ fn confirm_runtime(details: &RuntimeDetails, wasm_path: &str, assume_yes: bool) 
   println!(
     "  Code size:    {} bytes{}",
     details.code.len(),
-    if details.compressed { " (compressed)" } else { "" }
+    if details.compressed {
+      " (compressed)"
+    } else {
+      ""
+    }
   );
   println!("  setCode hash: {}", details.set_code_hash);
 
@@ -209,7 +214,9 @@ fn confirm_runtime(details: &RuntimeDetails, wasm_path: &str, assume_yes: bool) 
 
   use std::io::Write;
   print!("Proceed with the upgrade? [y/N]: ");
-  std::io::stdout().flush().context("Failed to flush stdout")?;
+  std::io::stdout()
+    .flush()
+    .context("Failed to flush stdout")?;
   let mut input = String::new();
   std::io::stdin()
     .read_line(&mut input)
@@ -381,7 +388,8 @@ async fn committee_proposal_flow(
     let Some(did) = tester
       .get_did(account)
       .await
-      .with_context(|| format!("Failed to query DID for key: {}", key))? else {
+      .with_context(|| format!("Failed to query DID for key: {}", key))?
+    else {
       eprintln!("Key is not linked to an on-chain identity: {}", key);
       continue;
     };
@@ -515,12 +523,7 @@ async fn committee_proposal_flow(
       .api
       .call()
       .pips()
-      .propose(
-        proposal.clone(),
-        0,
-        url.clone(),
-        description.clone(),
-      )
+      .propose(proposal.clone(), 0, url.clone(), description.clone())
       .context("Failed to build pips.propose call")?;
     let committee_vote = tester
       .api
