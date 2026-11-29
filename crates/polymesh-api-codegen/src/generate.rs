@@ -778,8 +778,10 @@ mod v14 {
       let mut hashing = TokenStream::new();
       for (idx, (key, hasher)) in hashers.into_iter().enumerate() {
         let key_ident = format_ident!("key_{}", idx);
+        // Preserve `Compact` wrappers for storage keys, since they are encoded directly
+        // (for hashing) and decoded directly (paged key iteration).
         let type_name = self
-          .type_name(key.id(), false, true)
+          .type_name(key.id(), true, true)
           .expect("Missing Storage key type");
         keys.append_all(quote! {#key_ident: #type_name,});
         hashing.append_all(match hasher {
@@ -919,8 +921,10 @@ mod v14 {
       };
       // Get the last key_hasher.
       let (key_ty, key_hash_len) = if let Some((key, hasher)) = hashers.pop() {
+        // Preserve `Compact` wrappers for storage keys, since they are encoded directly
+        // (for hashing) and decoded directly (paged key iteration).
         let type_name = self
-          .type_name(key.id(), false, true)
+          .type_name(key.id(), true, true)
           .expect("Missing Storage key type");
         let hash_len = match hasher {
           StorageHasher::Blake2_128Concat => quote! { Some(16) },
@@ -936,8 +940,10 @@ mod v14 {
       let mut hashing = TokenStream::new();
       for (idx, (key, hasher)) in hashers.into_iter().enumerate() {
         let key_ident = format_ident!("key_{}", idx);
+        // Preserve `Compact` wrappers for storage keys, since they are encoded directly
+        // (for hashing) and decoded directly (paged key iteration).
         let type_name = self
-          .type_name(key.id(), false, true)
+          .type_name(key.id(), true, true)
           .expect("Missing Storage key type");
         keys.append_all(quote! {#key_ident: #type_name,});
         hashing.append_all(match hasher {
