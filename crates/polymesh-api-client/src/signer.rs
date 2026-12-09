@@ -1,7 +1,6 @@
 #[cfg(feature = "std")]
 use sp_core::Pair;
 
-use sp_runtime::MultiSignature;
 use sp_std::prelude::*;
 
 use async_trait::async_trait;
@@ -218,6 +217,44 @@ impl KeypairSigner for subxt_signer::ecdsa::Keypair {
     Ok(subxt_signer::ecdsa::Keypair::from_uri(&uri)?)
   }
 }
+
+/// ML-DSA-65 (FIPS 204) post-quantum key pair.  Proof of concept.
+///
+/// SURIs work as for other key types (`//Alice`, `<mnemonic>//hard`), but only hard
+/// derivation is supported.  The account id is a hash of the public key, see
+/// [`crate::ml_dsa65::account_id`].  Signatures include the public key.
+impl KeypairSigner for crate::ml_dsa65::Pair {
+  fn account(&self) -> AccountId {
+    self.account_id().into()
+  }
+
+  fn sign(&self, message: &[u8]) -> MultiSignature {
+    self.sign_with_key(message).into()
+  }
+
+  fn from_string(s: &str, password_override: Option<&str>) -> Result<Self> {
+    Ok(<crate::ml_dsa65::Pair as sp_core::Pair>::from_string(
+      s,
+      password_override,
+    )?)
+  }
+
+  fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
+    match sig {
+      MultiSignature::MlDsa65(sig) => Ok(sig.verify(
+        message.as_ref(),
+        &self.account_id(),
+        Some(crate::MultiPublicKey::from(sp_core::Pair::public(self))),
+      )),
+      _ => Err(Error::CoreCryptoError(
+        "Invalid signature type: expected ML-DSA-65".into(),
+      )),
+    }
+  }
+}
+
+/// Post-quantum (ML-DSA-65) signer.  Proof of concept.
+pub type PqSigner = PairSigner<crate::ml_dsa65::Pair>;
 
 #[derive(Clone)]
 pub struct PairSigner<P: KeypairSigner + Clone> {

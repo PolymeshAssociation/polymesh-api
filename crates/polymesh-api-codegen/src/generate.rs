@@ -215,6 +215,14 @@ mod v14 {
             "sp_runtime::MultiSignature",
             quote!(#api_interface::MultiSignature),
           ),
+          (
+            "polymesh_signatures::MultiSignature",
+            quote!(#api_interface::MultiSignature),
+          ),
+          (
+            "polymesh_signatures::MultiPublicKey",
+            quote!(#api_interface::MultiPublicKey),
+          ),
           ("sp_runtime::generic::era::Era", quote!(#api_interface::Era)),
           (
             "sp_arithmetic::per_things::Perbill",

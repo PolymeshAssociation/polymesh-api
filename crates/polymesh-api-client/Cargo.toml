@@ -32,10 +32,13 @@ frame-metadata = { workspace = true, default-features = false }
 primitive-types = { workspace = true, default-features = false, features = ["codec", "impl-serde"] }
 scale-info = { workspace = true, default-features = false, optional = true }
 sp-arithmetic = { workspace = true, default-features = false, features = ["serde"] }
-sp-core = { workspace = true, default-features = false, features = ["serde", "impl-serde"] }
+sp-core = { workspace = true, default-features = false, features = ["serde", "impl-serde", "full_crypto"] }
 sp-runtime = { workspace = true, default-features = false, features = ["serde"] }
 sp-std = { workspace = true, default-features = false }
 sp-weights = { workspace = true, default-features = false, features = ["serde"] }
+
+# Signature types shared with the Polymesh runtime (incl. post-quantum).
+polymesh-signatures = { workspace = true, default-features = false, features = ["full_crypto", "serde"] }
 
 subxt-signer = { workspace = true, default-features = false, features = ["sr25519", "ecdsa"] }
 
@@ -77,6 +80,7 @@ wasm = [
 
 type_info = [
   "scale-info",
+  "polymesh-signatures/type_info",
   "primitive-types/scale-info"
 ]
 
@@ -89,6 +93,7 @@ v14 = ["frame-metadata/v14"]
 
 std = [
   "codec/std",
+  "polymesh-signatures/std",
   "uuid/std",
   "frame-metadata/std",
   "sp-core/std",
