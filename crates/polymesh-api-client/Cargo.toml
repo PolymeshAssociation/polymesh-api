@@ -32,10 +32,13 @@ frame-metadata = { workspace = true, default-features = false }
 primitive-types = { workspace = true, default-features = false, features = ["codec"] }
 scale-info = { workspace = true, default-features = false, optional = true }
 sp-arithmetic = { workspace = true, default-features = false }
-sp-core = { workspace = true, default-features = false }
+sp-core = { workspace = true, default-features = false, features = ["full_crypto"] }
 sp-runtime = { workspace = true, default-features = false }
 sp-std = { workspace = true, default-features = false }
 sp-weights = { workspace = true, default-features = false }
+
+# Post-quantum signatures (ML-DSA-65, FIPS 204).  Proof of concept.
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
 
 subxt-signer = { workspace = true, default-features = false, features = ["sr25519", "ecdsa"] }
 

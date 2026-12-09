@@ -13,6 +13,8 @@ pub mod rpc;
 pub mod block;
 pub use block::*;
 
+pub mod ml_dsa65;
+
 pub mod signer;
 pub use signer::*;
 

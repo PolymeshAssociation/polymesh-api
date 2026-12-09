@@ -22,7 +22,87 @@ pub use sp_core::hashing;
 
 pub use sp_weights;
 
-pub use sp_runtime::MultiSignature;
+/// Signature verify that can work with any known signature types.
+///
+/// Same SCALE encoding as `sp_runtime::MultiSignature`, plus the Polymesh post-quantum
+/// variants (codec index 200+) from the Polymesh `polkadot-sdk` fork.
+#[derive(Eq, PartialEq, Clone, Encode, Decode, Debug)]
+#[cfg_attr(feature = "type_info", derive(scale_info::TypeInfo))]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum MultiSignature {
+  /// An Ed25519 signature.
+  #[codec(index = 0)]
+  Ed25519(sp_core::ed25519::Signature),
+  /// An Sr25519 signature.
+  #[codec(index = 1)]
+  Sr25519(sp_core::sr25519::Signature),
+  /// An ECDSA/SECP256k1 signature.
+  #[codec(index = 2)]
+  Ecdsa(sp_core::ecdsa::Signature),
+  /// An ECDSA/SECP256k1 signature but with a different address derivation.
+  #[codec(index = 3)]
+  Eth(sp_core::ecdsa::KeccakSignature),
+  /// An ML-DSA-65 (FIPS 204) post-quantum signature, with the signer's public key.
+  #[codec(index = 200)]
+  MlDsa65(Box<crate::ml_dsa65::SignatureWithPublic>),
+}
+
+impl MultiSignature {
+  /// Is this a post-quantum signature?
+  pub fn is_post_quantum(&self) -> bool {
+    matches!(self, Self::MlDsa65(_))
+  }
+}
+
+impl From<sp_core::ed25519::Signature> for MultiSignature {
+  fn from(x: sp_core::ed25519::Signature) -> Self {
+    Self::Ed25519(x)
+  }
+}
+
+impl From<sp_core::sr25519::Signature> for MultiSignature {
+  fn from(x: sp_core::sr25519::Signature) -> Self {
+    Self::Sr25519(x)
+  }
+}
+
+impl From<sp_core::ecdsa::Signature> for MultiSignature {
+  fn from(x: sp_core::ecdsa::Signature) -> Self {
+    Self::Ecdsa(x)
+  }
+}
+
+impl From<crate::ml_dsa65::SignatureWithPublic> for MultiSignature {
+  fn from(x: crate::ml_dsa65::SignatureWithPublic) -> Self {
+    Self::MlDsa65(Box::new(x))
+  }
+}
+
+impl From<sp_runtime::MultiSignature> for MultiSignature {
+  fn from(x: sp_runtime::MultiSignature) -> Self {
+    match x {
+      sp_runtime::MultiSignature::Ed25519(s) => Self::Ed25519(s),
+      sp_runtime::MultiSignature::Sr25519(s) => Self::Sr25519(s),
+      sp_runtime::MultiSignature::Ecdsa(s) => Self::Ecdsa(s),
+      sp_runtime::MultiSignature::Eth(s) => Self::Eth(s),
+    }
+  }
+}
+
+/// Classical signatures convert back to `sp_runtime::MultiSignature`; post-quantum ones fail.
+impl TryFrom<MultiSignature> for sp_runtime::MultiSignature {
+  type Error = MultiSignature;
+
+  fn try_from(x: MultiSignature) -> core::result::Result<Self, Self::Error> {
+    match x {
+      MultiSignature::Ed25519(s) => Ok(Self::Ed25519(s)),
+      MultiSignature::Sr25519(s) => Ok(Self::Sr25519(s)),
+      MultiSignature::Ecdsa(s) => Ok(Self::Ecdsa(s)),
+      MultiSignature::Eth(s) => Ok(Self::Eth(s)),
+      pq => Err(pq),
+    }
+  }
+}
 
 // Re-impl `OldWeight`
 #[derive(

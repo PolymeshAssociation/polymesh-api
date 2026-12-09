@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 #[cfg(feature = "no_sudo")]
-use sp_runtime::{codec::Encode, MultiSignature};
+use polymesh_api::client::MultiSignature;
+#[cfg(feature = "no_sudo")]
+use sp_runtime::codec::Encode;
 
 use polymesh_api::{
   client::{AccountId, AssetId, IdentityId},
@@ -112,6 +114,48 @@ impl PolymeshTester {
         Ok(entry.insert(user).clone())
       }
     }
+  }
+
+  /// Like `get_user`, but the primary key is a post-quantum (ML-DSA-65) key.
+  fn get_pq_user(&mut self, name: &str) -> Result<User> {
+    use std::collections::hash_map::Entry;
+    match self.users.entry(format!("pq:{name}")) {
+      Entry::Occupied(entry) => Ok(entry.get().clone()),
+      Entry::Vacant(entry) => {
+        let signer = AccountSigner::from_string_ml_dsa65(&format!("//{}_{}", self.seed, name))?;
+        let user = User::new(&self.api, signer);
+        Ok(entry.insert(user).clone())
+      }
+    }
+  }
+
+  /// Get the user if they exist, or create a new one, with a post-quantum
+  /// (ML-DSA-65) primary key.  Make sure the user has an identity.
+  ///
+  /// The identity is created and funded by the CDD provider, so no on-chain
+  /// (off-chain authorization) signature from the post-quantum key is needed.
+  /// Proof of concept.
+  pub async fn pq_user(&mut self, name: &str) -> Result<User> {
+    let mut user = self.get_pq_user(name)?;
+    if user.did.is_none() {
+      let account = user.account();
+      let did = match self.get_did(account).await? {
+        Some(did) => did,
+        None => {
+          #[cfg(feature = "no_sudo")]
+          {
+            self.register_user_without_sudo(&mut user).await?
+          }
+          #[cfg(not(feature = "no_sudo"))]
+          {
+            self.register_and_fund(account).await?
+          }
+        }
+      };
+      user.did = Some(did);
+      self.users.insert(format!("pq:{name}"), user.clone());
+    }
+    Ok(user)
   }
 
   /// Get the user if they exist, or create a new one.  Make sure the user

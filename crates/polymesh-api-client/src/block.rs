@@ -6,7 +6,7 @@ use scale_info::TypeInfo;
 #[cfg(not(feature = "std"))]
 use alloc::{format, string::String};
 use sp_core::{hashing::blake2_256, H256};
-use sp_runtime::{ConsensusEngineId, MultiSignature};
+use sp_runtime::ConsensusEngineId;
 use sp_std::prelude::*;
 
 #[cfg(feature = "serde")]
