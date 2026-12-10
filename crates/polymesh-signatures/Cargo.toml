@@ -1,0 +1,58 @@
+[package]
+name = "polymesh-signatures"
+version = "0.1.0"
+edition = "2021"
+authors = ["Robert G. Jakabosky <robert@polymesh.network>"]
+license = "Apache-2.0"
+description = "Polymesh signature types (classical and post-quantum), shared by the runtime and off-chain clients"
+keywords = ["polymesh", "blockchain", "substrate", "post-quantum", "signatures"]
+repository = "https://github.com/PolymeshAssociation/polymesh-api"
+homepage = "https://github.com/PolymeshAssociation/polymesh-api"
+
+[dependencies]
+codec = { version = "3.7", package = "parity-scale-codec", default-features = false, features = ["derive", "max-encoded-len"] }
+scale-info = { workspace = true, default-features = false, features = ["derive"], optional = true }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"], optional = true }
+impl-serde = { workspace = true, default-features = false, optional = true }
+hex = { version = "0.4", default-features = false, features = ["alloc"] }
+
+# Only crates.io version requirements here: Polymesh redirects these to its
+# polkadot-sdk fork with `[patch.crates-io]`.
+sp-core = { workspace = true, default-features = false }
+sp-runtime = { workspace = true, default-features = false }
+sp-io = { workspace = true, default-features = false, optional = true }
+
+# Post-quantum signatures (ML-DSA-65, FIPS 204).
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
+
+[features]
+default = ["std", "serde", "type_info"]
+
+
+std = [
+  "codec/std",
+  "hex/std",
+  "scale-info?/std",
+  "serde?/std",
+  "sp-core/std",
+  "sp-runtime/std",
+  "sp-io?/std",
+  "full_crypto",
+]
+
+# `sp_core::Pair::sign` for ML-DSA-65 (the inherent `Pair::sign_raw` is always available).
+full_crypto = ["sp-core/full_crypto"]
+
+# Derive `scale_info::TypeInfo` (needed by the runtime and by metadata codegen).
+type_info = ["dep:scale-info"]
+
+serde = [
+  "dep:serde",
+  "dep:impl-serde",
+  "sp-core/serde",
+  "sp-runtime/serde",
+]
+
+# Hash with `sp_io` host functions instead of pure Rust (same output).  For the
+# runtime: blake2 of a 2 KB post-quantum public key is cheaper on the host.
+sp-io = ["dep:sp-io"]

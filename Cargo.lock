@@ -4259,8 +4259,8 @@ dependencies = [
  "jsonrpsee 0.20.4",
  "lazy_static",
  "log",
- "ml-dsa",
  "parity-scale-codec",
+ "polymesh-signatures",
  "primitive-types",
  "scale-info",
  "serde",
@@ -4293,7 +4293,7 @@ dependencies = [
 
 [[package]]
 name = "polymesh-api-codegen"
-version = "3.9.1"
+version = "3.9.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4383,6 +4383,21 @@ dependencies = [
  "sp-keyring",
  "subxt-signer 0.44.3",
  "tokio",
+]
+
+[[package]]
+name = "polymesh-signatures"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "impl-serde 0.3.2",
+ "ml-dsa",
+ "parity-scale-codec",
+ "scale-info",
+ "serde",
+ "sp-core",
+ "sp-io",
+ "sp-runtime",
 ]
 
 [[package]]

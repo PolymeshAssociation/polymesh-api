@@ -219,6 +219,16 @@ mod v14 {
             quote!(#api_interface::MultiSignature),
           ),
           #[cfg(not(feature = "ink"))]
+          (
+            "polymesh_signatures::MultiSignature",
+            quote!(#api_interface::MultiSignature),
+          ),
+          #[cfg(not(feature = "ink"))]
+          (
+            "polymesh_signatures::MultiPublicKey",
+            quote!(#api_interface::MultiPublicKey),
+          ),
+          #[cfg(not(feature = "ink"))]
           ("sp_runtime::generic::era::Era", quote!(#api_interface::Era)),
           (
             "sp_arithmetic::per_things::Perbill",
