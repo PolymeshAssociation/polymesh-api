@@ -2,7 +2,7 @@ use std::env;
 
 use anyhow::{bail, Result};
 
-use sp_runtime::MultiSignature;
+use polymesh_api::client::MultiSignature;
 
 use codec::Encode;
 

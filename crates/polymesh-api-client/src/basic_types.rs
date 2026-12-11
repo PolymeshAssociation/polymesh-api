@@ -22,7 +22,8 @@ pub use sp_core::hashing;
 
 pub use sp_weights;
 
-pub use sp_runtime::MultiSignature;
+/// Signature and public key types (classical and post-quantum), shared with the runtime.
+pub use polymesh_signatures::{MultiPublicKey, MultiSignature, PqScheme, PublicKeyLookup};
 
 // Re-impl `OldWeight`
 #[derive(

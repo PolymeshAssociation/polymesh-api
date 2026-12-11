@@ -13,6 +13,10 @@ pub mod rpc;
 pub mod block;
 pub use block::*;
 
+/// Signature types shared with the Polymesh runtime.
+pub use polymesh_signatures as signatures;
+pub use polymesh_signatures::{fn_dsa512, ml_dsa65, ml_dsa87};
+
 pub mod signer;
 pub use signer::*;
 

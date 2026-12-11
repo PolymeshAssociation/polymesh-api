@@ -16,6 +16,7 @@ members = [
   "crates/polymesh-api-client",
   "crates/polymesh-api-client-extras",
   "crates/polymesh-api-ink",
+  "crates/polymesh-signatures",
   "crates/polymesh-api-tester",
   "crates/polymesh-offline-signer",
   "crates/polymesh-tools",
@@ -44,6 +45,7 @@ polymesh-api-codegen-macro = { version = "3.8.0", path = "crates/polymesh-api-co
 polymesh-api = { version = "3.14.1", path = "./", default-features = false }
 polymesh-api-client-extras = { version = "3.8.0", path = "crates/polymesh-api-client-extras", default-features = false }
 polymesh-api-tester = { version = "0.13.0", path = "crates/polymesh-api-tester", default-features = false }
+polymesh-signatures = { version = "0.1.0", path = "crates/polymesh-signatures", default-features = false }
 
 # Substrate shared deps.
 frame-metadata = { version = "=15.1.0", default-features = false }
