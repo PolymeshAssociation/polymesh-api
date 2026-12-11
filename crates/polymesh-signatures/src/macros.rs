@@ -136,6 +136,9 @@ macro_rules! impl_ml_dsa_backend {
 /// - `struct SecretKey` (`Clone`), `fn backend_keygen(seed: &Seed) -> (SecretKey, Public)` and
 ///   `fn backend_sign(secret: &SecretKey, seed: &Seed, message: &[u8]) -> Signature`.
 ///
+/// The optional `sign_cfg` predicate limits the signing items (`Pair::sign_raw` and the methods
+/// using it, `LeafSigner`) to the targets where `backend_sign` exists.
+///
 /// `$variant` names the scheme in [`crate::PqScheme`], [`crate::SchemeId`],
 /// [`crate::MultiSignature`] and [`crate::MultiPublicKey`].
 macro_rules! impl_pq_scheme {
@@ -143,7 +146,8 @@ macro_rules! impl_pq_scheme {
     variant: $variant:ident,
     name: $name:literal,
     crypto_id: $crypto_id:literal,
-    hdkd: $hdkd:literal $(,)?
+    hdkd: $hdkd:literal
+    $(, sign_cfg: $sign_cfg:meta)? $(,)?
   ) => {
     use alloc::{boxed::Box, vec::Vec};
     use codec::{Decode, DecodeWithMemTracking, Encode, MaxEncodedLen};
@@ -272,6 +276,7 @@ macro_rules! impl_pq_scheme {
     pub struct Pair {
       seed: Seed,
       public: Public,
+      #[cfg_attr(not(all($($sign_cfg)?)), allow(dead_code))]
       secret: SecretKey,
     }
 
@@ -318,6 +323,7 @@ macro_rules! impl_pq_scheme {
       }
 
       #[cfg(feature = "full_crypto")]
+      $(#[cfg($sign_cfg)])?
       fn sign(&self, message: &[u8]) -> Signature {
         self.sign_raw(message)
       }
@@ -333,6 +339,7 @@ macro_rules! impl_pq_scheme {
 
     impl Pair {
       /// Sign `message` (deterministic).
+      $(#[cfg($sign_cfg)])?
       pub fn sign_raw(&self, message: &[u8]) -> Signature {
         backend_sign(&self.secret, &self.seed, message)
       }
@@ -348,6 +355,7 @@ macro_rules! impl_pq_scheme {
       }
 
       /// Sign, including the public key in the signature.
+      $(#[cfg($sign_cfg)])?
       pub fn sign_with_key(&self, message: &[u8]) -> SignatureWithKey {
         SignatureWithKey {
           public: Some(self.public),
@@ -356,6 +364,7 @@ macro_rules! impl_pq_scheme {
       }
 
       /// Sign without the public key: the verifier must already know it.
+      $(#[cfg($sign_cfg)])?
       pub fn sign_without_key(&self, message: &[u8]) -> SignatureWithKey {
         SignatureWithKey {
           public: None,
@@ -394,6 +403,7 @@ macro_rules! impl_pq_scheme {
       }
     }
 
+    $(#[cfg($sign_cfg)])?
     impl crate::LeafSigner for Pair {
       fn leaf_public(&self) -> crate::LeafPublicKey {
         self.public.into()
