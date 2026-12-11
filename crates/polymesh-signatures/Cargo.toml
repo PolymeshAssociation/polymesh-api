@@ -31,8 +31,15 @@ libcrux-ml-dsa = { version = "0.0.13", default-features = false, features = ["ml
 fn-dsa-comm = { version = "0.4", default-features = false }
 fn-dsa-vrfy = { version = "0.4", default-features = false }
 fn-dsa-kgen = { version = "0.4", default-features = false }
-fn-dsa-sign = { version = "0.4", default-features = false }
 rand_chacha = { version = "0.3", default-features = false }
+
+# FN-DSA signing uses hardware floating point on riscv64, which PolkaVM lacks: no signing there.
+[target.'cfg(not(target_env = "polkavm"))'.dependencies]
+fn-dsa-sign = { version = "0.4", default-features = false }
+
+[lints.rust]
+# PolkaVM targets (`riscv64emac-unknown-none-polkavm`) set `target_env = "polkavm"`.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_env, values("polkavm"))'] }
 
 [dev-dependencies]
 # Differential tests against an independent ML-DSA implementation.

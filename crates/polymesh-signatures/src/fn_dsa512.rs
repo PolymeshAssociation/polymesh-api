@@ -11,9 +11,13 @@
 //!   ChaCha20 seeded with a hash of the seed and the message, so each message gets a unique
 //!   nonce.
 //! - Key derivation is hard-only (hash-based, like ed25519).
+//! - Signing is not available on PolkaVM (`target_env = "polkavm"`): `fn-dsa-sign` needs
+//!   hardware floating point there.  Key generation (fixed-point) and verification
+//!   (integer-only) are.
 
 use fn_dsa_comm::{DOMAIN_NONE, FN_DSA_LOGN_512, HASH_ID_RAW};
 use fn_dsa_kgen::{KeyPairGenerator, KeyPairGenerator512};
+#[cfg(not(target_env = "polkavm"))]
 use fn_dsa_sign::{SigningKey, SigningKey512};
 use fn_dsa_vrfy::{VerifyingKey, VerifyingKey512};
 use rand_chacha::rand_core::SeedableRng;
@@ -57,6 +61,7 @@ fn backend_keygen(seed: &Seed) -> (SecretKey, Public) {
   (SecretKey(sk), Public::from_raw(pk))
 }
 
+#[cfg(not(target_env = "polkavm"))]
 fn backend_sign(secret: &SecretKey, seed: &Seed, message: &[u8]) -> Signature {
   let mut sk = SigningKey512::decode(&secret.0).expect("encoded by `backend_keygen`");
   let mut rng = ChaCha20Rng::from_seed(
@@ -73,6 +78,7 @@ impl_pq_scheme!(
   name: "FN-DSA-512",
   crypto_id: b"fn51",
   hdkd: "FnDsa512HDKD",
+  sign_cfg: not(target_env = "polkavm"),
 );
 
 #[cfg(all(test, feature = "std"))]
