@@ -218,36 +218,74 @@ impl KeypairSigner for subxt_signer::ecdsa::Keypair {
   }
 }
 
-/// ML-DSA-65 (FIPS 204) post-quantum key pair.  Proof of concept.
+/// Post-quantum key pairs.  Proof of concept.
 ///
 /// SURIs work as for other key types (`//Alice`, `<mnemonic>//hard`), but only hard
-/// derivation is supported.  The account id is a hash of the public key, see
-/// [`crate::ml_dsa65::account_id`].  Signatures include the public key.
-impl KeypairSigner for crate::ml_dsa65::Pair {
+/// derivation is supported.  The account id is a hash of the public key (see
+/// [`crate::signatures::pq_account_id`]).  Signatures include the public key.
+macro_rules! impl_pq_keypair_signer {
+  ($module:ident, $variant:ident, $name:literal) => {
+    impl KeypairSigner for crate::signatures::$module::Pair {
+      fn account(&self) -> AccountId {
+        self.account_id().into()
+      }
+
+      fn sign(&self, message: &[u8]) -> MultiSignature {
+        self.sign_with_key(message).into()
+      }
+
+      fn from_string(s: &str, password_override: Option<&str>) -> Result<Self> {
+        Ok(<crate::signatures::$module::Pair as sp_core::Pair>::from_string(s, password_override)?)
+      }
+
+      fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
+        match sig {
+          MultiSignature::$variant(sig) => Ok(sig.verify(
+            message.as_ref(),
+            &self.account_id(),
+            Some(crate::MultiPublicKey::from(sp_core::Pair::public(self))),
+          )),
+          _ => Err(Error::CoreCryptoError(
+            concat!("Invalid signature type: expected ", $name).into(),
+          )),
+        }
+      }
+    }
+  };
+}
+
+impl_pq_keypair_signer!(ml_dsa65, MlDsa65, "ML-DSA-65");
+impl_pq_keypair_signer!(ml_dsa87, MlDsa87, "ML-DSA-87");
+impl_pq_keypair_signer!(fn_dsa512, FnDsa512, "FN-DSA-512");
+
+/// A k-of-n threshold key with local member signers.  Proof of concept.
+///
+/// Signatures include the key set.  Build one with
+/// [`crate::signatures::ThresholdPair::new`]; it has no SURI form.
+impl KeypairSigner for crate::signatures::ThresholdPair {
   fn account(&self) -> AccountId {
     self.account_id().into()
   }
 
   fn sign(&self, message: &[u8]) -> MultiSignature {
-    self.sign_with_key(message).into()
+    crate::signatures::ThresholdPair::sign(self, message, true).into()
   }
 
-  fn from_string(s: &str, password_override: Option<&str>) -> Result<Self> {
-    Ok(<crate::ml_dsa65::Pair as sp_core::Pair>::from_string(
-      s,
-      password_override,
-    )?)
+  fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
+    Err(Error::CoreCryptoError(
+      "Threshold keys have no SURI form: use `ThresholdPair::new`".into(),
+    ))
   }
 
   fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
     match sig {
-      MultiSignature::MlDsa65(sig) => Ok(sig.verify(
+      MultiSignature::Threshold(sig) => Ok(sig.verify(
         message.as_ref(),
         &self.account_id(),
-        Some(crate::MultiPublicKey::from(sp_core::Pair::public(self))),
+        Some(crate::MultiPublicKey::from(self.key().clone())),
       )),
       _ => Err(Error::CoreCryptoError(
-        "Invalid signature type: expected ML-DSA-65".into(),
+        "Invalid signature type: expected a threshold signature".into(),
       )),
     }
   }

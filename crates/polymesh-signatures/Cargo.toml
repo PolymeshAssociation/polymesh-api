@@ -22,7 +22,20 @@ sp-core = { workspace = true, default-features = false }
 sp-runtime = { workspace = true, default-features = false }
 sp-io = { workspace = true, default-features = false, optional = true }
 
-# Post-quantum signatures (ML-DSA-65, FIPS 204).
+# ML-DSA-65 / ML-DSA-87 (FIPS 204): portable code only (no SIMD features), so native and
+# WASM builds run the same code.
+libcrux-ml-dsa = { version = "0.0.13", default-features = false, features = ["mldsa65", "mldsa87"] }
+
+# FN-DSA-512 (draft FIPS 206).  Verification is integer-only; key generation and signing
+# (clients) use a ChaCha20 stream seeded from the key seed.
+fn-dsa-comm = { version = "0.4", default-features = false }
+fn-dsa-vrfy = { version = "0.4", default-features = false }
+fn-dsa-kgen = { version = "0.4", default-features = false }
+fn-dsa-sign = { version = "0.4", default-features = false }
+rand_chacha = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+# Differential tests against an independent ML-DSA implementation.
 ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
 
 [features]
@@ -40,7 +53,8 @@ std = [
   "full_crypto",
 ]
 
-# `sp_core::Pair::sign` for ML-DSA-65 (the inherent `Pair::sign_raw` is always available).
+# `sp_core::Pair::sign` for the post-quantum pairs (the inherent `Pair::sign_raw` is always
+# available), and `LeafSigner` for the classical pairs.
 full_crypto = ["sp-core/full_crypto"]
 
 # Derive `scale_info::TypeInfo` (needed by the runtime and by metadata codegen).

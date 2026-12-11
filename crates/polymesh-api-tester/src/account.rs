@@ -3,7 +3,8 @@ use std::sync::Arc;
 use sp_keyring::{ed25519, sr25519};
 
 use polymesh_api::client::{
-  ml_dsa65, AccountId, KeypairSigner, LockableSigner, MultiSignature, PairSigner, Signer,
+  fn_dsa512, ml_dsa65, ml_dsa87, AccountId, KeypairSigner, LockableSigner, MultiSignature,
+  PairSigner, Signer,
 };
 
 use crate::error::Result;
@@ -89,6 +90,22 @@ impl AccountSigner {
   /// Only hard derivation (`//`) is supported.
   pub fn from_string_ml_dsa65(s: &str) -> Result<Self> {
     Ok(Self::new(<ml_dsa65::Pair as KeypairSigner>::from_string(
+      s, None,
+    )?))
+  }
+
+  /// Generate a post-quantum (ML-DSA-87) signing key pair from string `s`.
+  /// Only hard derivation (`//`) is supported.
+  pub fn from_string_ml_dsa87(s: &str) -> Result<Self> {
+    Ok(Self::new(<ml_dsa87::Pair as KeypairSigner>::from_string(
+      s, None,
+    )?))
+  }
+
+  /// Generate a post-quantum (FN-DSA-512) signing key pair from string `s`.
+  /// Only hard derivation (`//`) is supported.
+  pub fn from_string_fn_dsa512(s: &str) -> Result<Self> {
+    Ok(Self::new(<fn_dsa512::Pair as KeypairSigner>::from_string(
       s, None,
     )?))
   }
