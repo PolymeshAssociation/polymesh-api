@@ -21,6 +21,19 @@ history.
 
 ## Summary
 
+### Unreleased
+
+- **Polymesh v7 support dropped.**  Polymesh v8 is now the only supported
+  chain version.  The `polymesh_v7` feature is removed from `polymesh-api`,
+  `polymesh-api-client-extras` and `polymesh-api-tester`, and `polymesh_v8` is
+  now a deprecated no-op in those crates and in `polymesh-api-client`.
+- **Tester fixed for v8 chains.**  `polymesh-api-tester` and
+  `polymesh-api-client-extras` defaulted to `polymesh_v7`, so their calls could
+  not be decoded by a Polymesh v8 node.
+- **Repository cleanup.**  Removed the v7 metadata files
+  (`specs/polymesh_dev_spec_7003000.meta`, `7003003`, `7004000`), and the
+  wasm CI check no longer enables `polymesh_v7`.
+
 ### polymesh-api 3.15.0 release
 
 Releases: `polymesh-api` 3.15.0, `polymesh-api-client` 3.16.0,
@@ -40,6 +53,25 @@ Releases: `polymesh-api` 3.15.0, `polymesh-api-client` 3.16.0,
   (`examples/settlements`, `examples/runtime-tester`) and the Ink! CI workflow.
 
 ## polymesh-api
+
+### [Unreleased]
+
+#### Changed
+
+- The generated API is always built from the Polymesh v8 metadata
+  (`specs/polymesh_dev_spec_8002010.meta`), unless `download_metadata` is
+  enabled.
+- `polymesh_v8` is no longer a default feature.
+
+#### Deprecated
+
+- The `polymesh_v8` feature.  It does nothing and is kept only so that existing
+  `features = ["polymesh_v8"]` dependencies keep building.
+
+#### Removed
+
+- The `polymesh_v7` feature and the v7 metadata files.  The v7 metadata was
+  also shipped in the published crate.
 
 ### [3.15.0]
 

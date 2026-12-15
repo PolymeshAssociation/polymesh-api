@@ -7,4 +7,25 @@ Changes made before this file was started are not recorded here; see the git
 history.  For a summary of changes across all crates, see the
 [workspace changelog](../../CHANGELOG.md).
 
-No changes recorded yet.
+## [Unreleased]
+
+### Changed
+
+- Polymesh v8 is the only supported chain version.  `polymesh_v7` was the
+  default feature, so `cargo test -p polymesh-api-tester` built calls that a v8
+  node rejected (`validate_transaction` failed with a codec error).
+- User funding always uses `balances.force_set_balance`.
+
+### Deprecated
+
+- The `polymesh_v8` feature.  It does nothing and is kept only so that existing
+  `features = ["polymesh_v8"]` dependencies keep building.
+
+### Removed
+
+- The `polymesh_v7` feature.
+
+### Fixed
+
+- The `create_venue` test now passes an empty set of venue signers, as the v8
+  `settlement.create_venue` call expects.

@@ -7,4 +7,9 @@ Changes made before this file was started are not recorded here; see the git
 history.  For a summary of changes across all crates, see the
 [workspace changelog](../../CHANGELOG.md).
 
-No changes recorded yet.
+## [Unreleased]
+
+### Changed
+
+- No longer enables the deprecated `polymesh_v8` feature of
+  `polymesh-api-tester`.

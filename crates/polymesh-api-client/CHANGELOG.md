@@ -7,6 +7,17 @@ Changes made before this file was started are not recorded here; see the git
 history.  For a summary of changes across all crates, see the
 [workspace changelog](../../CHANGELOG.md).
 
+## [Unreleased]
+
+### Changed
+
+- `Extra` always decodes the `CheckMetadataHash` mode, as used by Polymesh v8.
+
+### Deprecated
+
+- The `polymesh_v8` feature.  It does nothing and is kept only so that existing
+  `features = ["polymesh_v8"]` dependencies keep building.
+
 ## [3.16.0]
 
 ### Changed
