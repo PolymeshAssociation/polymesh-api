@@ -9,7 +9,6 @@ use sp_core::{hashing::blake2_256, H256};
 use sp_runtime::{ConsensusEngineId, MultiSignature};
 use sp_std::prelude::*;
 
-#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 use crate::basic_types::{AccountId, GenericAddress};
@@ -21,7 +20,6 @@ pub type BlockNumber = u32;
 
 pub const DEFAULT_MORTAL_ERA_PERIOD: u64 = 64;
 
-#[cfg(feature = "serde")]
 pub mod block_number {
   use super::BlockNumber;
   use sp_core::U256;
@@ -43,12 +41,11 @@ pub mod block_number {
   }
 }
 
-#[derive(Clone, Debug, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, Encode, Decode, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Header {
   pub parent_hash: BlockHash,
-  #[cfg_attr(feature = "serde", serde(with = "block_number"))]
+  #[serde(with = "block_number")]
   #[codec(compact)]
   pub number: BlockNumber,
   pub state_root: BlockHash,
@@ -80,16 +77,14 @@ impl From<Header> for sp_runtime::generic::Header<BlockNumber, sp_runtime::trait
   }
 }
 
-#[derive(Clone, Debug, Default, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Default, Encode, Decode, Serialize, Deserialize)]
 pub struct Digest {
   pub logs: Vec<DigestItem>,
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(try_from = "RawDigestItem"))]
-#[cfg_attr(feature = "serde", serde(into = "RawDigestItem"))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(try_from = "RawDigestItem")]
+#[serde(into = "RawDigestItem")]
 pub enum DigestItem {
   PreRuntime(ConsensusEngineId, Vec<u8>),
   Consensus(ConsensusEngineId, Vec<u8>),
@@ -146,11 +141,8 @@ impl TryFrom<RawDigestItem> for DigestItem {
   }
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub struct RawDigestItem(
-  #[cfg_attr(feature = "serde", serde(with = "impl_serde::serialize"))] pub Vec<u8>,
-);
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RawDigestItem(#[serde(with = "impl_serde::serialize")] pub Vec<u8>);
 
 impl From<DigestItem> for RawDigestItem {
   fn from(item: DigestItem) -> Self {
@@ -158,20 +150,13 @@ impl From<DigestItem> for RawDigestItem {
   }
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub struct StorageData(
-  #[cfg_attr(feature = "serde", serde(with = "impl_serde::serialize"))] pub Vec<u8>,
-);
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StorageData(#[serde(with = "impl_serde::serialize")] pub Vec<u8>);
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub struct StorageKey(
-  #[cfg_attr(feature = "serde", serde(with = "impl_serde::serialize"))] pub Vec<u8>,
-);
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StorageKey(#[serde(with = "impl_serde::serialize")] pub Vec<u8>);
 
-#[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct AdditionalSigned {
   pub spec_version: u32,
   pub tx_version: u32,
@@ -223,8 +208,7 @@ impl Decode for AdditionalSigned {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(all(feature = "std", feature = "type_info"), derive(TypeInfo))]
 pub enum Era {
   Immortal,
@@ -274,8 +258,7 @@ impl From<Era> for sp_runtime::generic::Era {
   }
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Extra {
   era: sp_runtime::generic::Era,
   nonce: Compact<u32>,
@@ -334,11 +317,8 @@ impl Decode for Extra {
 /// Encoded is a wrapper for data that has already been encoded.
 ///
 /// This is used to avoid double encoding.
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub struct Encoded(
-  #[cfg_attr(feature = "serde", serde(with = "impl_serde::serialize"))] pub Vec<u8>,
-);
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Encoded(#[serde(with = "impl_serde::serialize")] pub Vec<u8>);
 
 impl Encoded {
   pub fn decode_as<T: Decode>(&self) -> Result<T> {
@@ -425,8 +405,7 @@ impl<'a> Encode for SignedPayload<'a> {
 /// PreparedTransaction holds all data needed to sign a transaction.
 ///
 /// This can be used for offline signers.
-#[derive(Clone, Debug, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Encode, Decode, Serialize, Deserialize)]
 pub struct PreparedTransaction {
   pub call: Encoded,
   pub extra: Extra,
@@ -488,8 +467,7 @@ impl PreparedTransaction {
   }
 }
 
-#[derive(Clone, Debug, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Encode, Decode, Serialize, Deserialize)]
 pub struct ExtrinsicSignature {
   pub account: GenericAddress,
   pub signature: MultiSignature,
@@ -499,8 +477,7 @@ pub struct ExtrinsicSignature {
 /// Current version of the `UncheckedExtrinsic` format.
 pub const EXTRINSIC_VERSION: u8 = 4;
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExtrinsicV4 {
   pub signature: Option<ExtrinsicSignature>,
   pub call: Encoded,
@@ -588,15 +565,13 @@ impl Decode for ExtrinsicV4 {
   }
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Deserialize))]
+#[derive(Clone, Debug, Deserialize)]
 pub struct AccountInfo {
   pub nonce: u32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum TransactionStatus {
   Future,
   Ready,
@@ -610,16 +585,14 @@ pub enum TransactionStatus {
   Invalid,
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SignedBlock {
   pub block: Block,
   // TODO: Add Justifications field.
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Block {
   extrinsics: Vec<Encoded>,
   header: Header,
@@ -659,16 +632,14 @@ impl Block {
   }
 }
 
-#[derive(Clone, Debug, Decode, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
   ApplyExtrinsic(u32),
   Finalization,
   Initialization,
 }
 
-#[derive(Clone, Debug, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Serialize, Deserialize)]
 pub struct EventRecord<Event> {
   pub phase: Phase,
   pub event: Event,
@@ -693,8 +664,7 @@ impl<Event: RuntimeEnumTraits> EventRecord<Event> {
   }
 }
 
-#[derive(Clone, Debug, Decode, Default)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Default, Serialize, Deserialize)]
 pub struct EventRecords<Event>(pub Vec<EventRecord<Event>>);
 
 impl<Event: RuntimeEnumTraits> EventRecords<Event> {

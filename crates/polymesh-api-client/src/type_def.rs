@@ -2,7 +2,6 @@
 
 use core::fmt;
 
-#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 use codec::{Decode, Encode};
@@ -21,8 +20,7 @@ impl scale_info::form::Form for TypeForm {
   type String = String;
 }
 
-#[derive(Clone, Debug, Default, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Default, Decode, Encode, Serialize, Deserialize)]
 pub struct Path {
   pub segments: Vec<String>,
 }
@@ -59,33 +57,22 @@ impl Path {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct TypeParameter {
   pub name: String,
-  #[cfg_attr(feature = "serde", serde(rename = "type"))]
+  #[serde(rename = "type")]
   pub ty: Option<TypeId>,
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct Type {
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Path::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Path::is_empty", default)]
   pub path: Path,
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Vec::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Vec::is_empty", default)]
   pub type_params: Vec<TypeParameter>,
-  #[cfg_attr(feature = "serde", serde(rename = "def"))]
+  #[serde(rename = "def")]
   pub type_def: TypeDef,
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Vec::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Vec::is_empty", default)]
   pub docs: Vec<String>,
 }
 
@@ -119,25 +106,15 @@ impl Type {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct Field {
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Option::is_none", default)
-  )]
+  #[serde(skip_serializing_if = "Option::is_none", default)]
   pub name: Option<String>,
-  #[cfg_attr(feature = "serde", serde(rename = "type"))]
+  #[serde(rename = "type")]
   pub ty: TypeId,
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Option::is_none", default)
-  )]
+  #[serde(skip_serializing_if = "Option::is_none", default)]
   pub type_name: Option<String>,
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Vec::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Vec::is_empty", default)]
   pub docs: Vec<String>,
 }
 
@@ -161,20 +138,13 @@ impl Field {
   }
 }
 
-#[derive(Clone, Debug, Default, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Default, Decode, Encode, Serialize, Deserialize)]
 pub struct Variant {
   pub name: String,
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Vec::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Vec::is_empty", default)]
   pub fields: Vec<Field>,
   pub index: u8,
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Vec::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Vec::is_empty", default)]
   pub docs: Vec<String>,
 }
 
@@ -194,13 +164,9 @@ impl Variant {
   }
 }
 
-#[derive(Clone, Debug, Default, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Default, Decode, Encode, Serialize, Deserialize)]
 pub struct TypeDefVariant {
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Vec::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Vec::is_empty", default)]
   pub variants: Vec<Variant>,
 }
 
@@ -277,13 +243,9 @@ fn named_fields(fields: &[Field]) -> bool {
   named
 }
 
-#[derive(Clone, Debug, Default, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Default, Decode, Encode, Serialize, Deserialize)]
 pub struct TypeDefComposite {
-  #[cfg_attr(
-    feature = "serde",
-    serde(skip_serializing_if = "Vec::is_empty", default)
-  )]
+  #[serde(skip_serializing_if = "Vec::is_empty", default)]
   pub fields: Vec<Field>,
 }
 
@@ -298,9 +260,8 @@ impl TypeDefComposite {
   }
 }
 
-#[derive(Clone, Debug, Default, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
+#[derive(Clone, Debug, Default, Decode, Encode, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct TypeDefTuple {
   pub fields: Vec<TypeId>,
 }
@@ -329,10 +290,9 @@ impl TypeDefTuple {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct TypeDefSequence {
-  #[cfg_attr(feature = "serde", serde(rename = "type"))]
+  #[serde(rename = "type")]
   pub type_param: TypeId,
 }
 
@@ -346,11 +306,10 @@ impl TypeDefSequence {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct TypeDefArray {
   pub len: u32,
-  #[cfg_attr(feature = "serde", serde(rename = "type"))]
+  #[serde(rename = "type")]
   pub type_param: TypeId,
 }
 
@@ -368,10 +327,9 @@ impl TypeDefArray {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct TypeDefCompact {
-  #[cfg_attr(feature = "serde", serde(rename = "type"))]
+  #[serde(rename = "type")]
   pub type_param: TypeId,
 }
 
@@ -385,8 +343,9 @@ impl TypeDefCompact {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(
+  Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Decode, Encode, Serialize, Deserialize,
+)]
 pub struct TypeId(#[codec(compact)] pub u32);
 
 impl TypeId {
@@ -425,9 +384,8 @@ impl core::ops::Deref for TypeId {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum TypeDef {
   #[codec(index = 0)]
   Composite(TypeDefComposite),
@@ -502,11 +460,10 @@ impl From<TypeDefCompact> for TypeDef {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct PortableType {
   pub id: TypeId,
-  #[cfg_attr(feature = "serde", serde(rename = "type"))]
+  #[serde(rename = "type")]
   pub ty: Type,
 }
 
@@ -520,8 +477,7 @@ impl PortableType {
   }
 }
 
-#[derive(Clone, Debug, Decode, Encode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Debug, Decode, Encode, Serialize, Deserialize)]
 pub struct PortableRegistry {
   pub types: Vec<PortableType>,
 }

@@ -11,9 +11,7 @@ use jsonrpsee::rpc_params;
 
 use codec::{Decode, Encode};
 
-#[cfg(feature = "serde")]
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-#[cfg(feature = "serde")]
 use serde_json::Value;
 
 #[cfg(not(feature = "std"))]
@@ -26,26 +24,23 @@ use frame_metadata::RuntimeMetadataPrefixed;
 use crate::rpc::*;
 use crate::*;
 
-#[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RuntimeVersion {
   pub spec_name: String,
   pub impl_name: String,
   pub authoring_version: u32,
   pub spec_version: u32,
   pub impl_version: u32,
-  #[cfg_attr(feature = "serde", serde(default))]
+  #[serde(default)]
   pub transaction_version: u32,
 
-  #[cfg_attr(feature = "serde", serde(flatten))]
-  #[cfg(feature = "serde")]
+  #[serde(flatten)]
   pub extra: BTreeMap<String, Value>,
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SystemProperties {
   pub ss58_format: u16,
   pub token_decimals: u32,
@@ -53,8 +48,7 @@ pub struct SystemProperties {
 }
 
 /// Dispatch class of an extrinsic/call, as returned by the `TransactionPayment*Api` Runtime APIs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Encode, Decode, Serialize, Deserialize)]
 pub enum DispatchClass {
   Normal,
   Operational,
@@ -62,9 +56,8 @@ pub enum DispatchClass {
 }
 
 /// Weight and estimated partial fee of an extrinsic/call.
-#[derive(Clone, Debug, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, Encode, Decode, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RuntimeDispatchInfo<Balance> {
   pub weight: sp_weights::Weight,
   pub class: DispatchClass,
@@ -72,9 +65,8 @@ pub struct RuntimeDispatchInfo<Balance> {
 }
 
 /// Breakdown of the base, length and weight fees included in an extrinsic/call's fee.
-#[derive(Clone, Debug, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, Encode, Decode, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InclusionFee<Balance> {
   pub base_fee: Balance,
   pub len_fee: Balance,
@@ -82,9 +74,8 @@ pub struct InclusionFee<Balance> {
 }
 
 /// Detailed fee breakdown of an extrinsic/call.
-#[derive(Clone, Debug, Encode, Decode)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Clone, Debug, Encode, Decode, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FeeDetails<Balance> {
   pub inclusion_fee: Option<InclusionFee<Balance>>,
   pub tip: Balance,
@@ -174,7 +165,6 @@ impl InnerClient {
     Ok((addititional, era))
   }
 
-  #[cfg(feature = "serde")]
   async fn request<'a, R>(&self, method: &'a str, params: ArrayParams) -> Result<R>
   where
     R: DeserializeOwned,
@@ -182,7 +172,6 @@ impl InnerClient {
     self.rpc.request(method, params).await
   }
 
-  #[cfg(feature = "serde")]
   async fn batch_request<'a, R>(
     &self,
     batch: BatchRequestBuilder<'a>,
@@ -193,7 +182,6 @@ impl InnerClient {
     self.rpc.batch_request(batch).await
   }
 
-  #[cfg(feature = "serde")]
   async fn subscribe<'a, Notif>(
     &self,
     subscribe_method: &'a str,
@@ -393,7 +381,6 @@ impl Client {
   }
 
   /// Make a RPC request to the node.
-  #[cfg(feature = "serde")]
   pub async fn request<'a, R>(&self, method: &'a str, params: ArrayParams) -> Result<R>
   where
     R: DeserializeOwned,
@@ -402,7 +389,6 @@ impl Client {
   }
 
   /// Make a batch of RPC requests to the node.
-  #[cfg(feature = "serde")]
   pub async fn batch_request<'a, R>(
     &self,
     batch: BatchRequestBuilder<'a>,
@@ -414,7 +400,6 @@ impl Client {
   }
 
   /// Subscribe to RPC updates.
-  #[cfg(feature = "serde")]
   pub async fn subscribe<'a, Notif>(
     &self,
     subscribe_method: &'a str,
@@ -501,7 +486,6 @@ impl Client {
   ///
   /// `params` must already be the SCALE encoded arguments expected by the Runtime API method,
   /// e.g. `"TransactionPaymentApi_query_info"`.
-  #[cfg(feature = "serde")]
   pub async fn state_call<R: Decode>(
     &self,
     method: &str,

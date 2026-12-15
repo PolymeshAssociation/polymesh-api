@@ -2,7 +2,6 @@ use codec::{Compact, CompactAs, Decode, Encode};
 
 use core::{fmt, str::FromStr};
 
-#[cfg(feature = "serde")]
 use serde::{de::DeserializeOwned, ser, Deserialize, Serialize};
 
 #[cfg(all(feature = "std", feature = "type_info"))]
@@ -29,8 +28,8 @@ pub use sp_runtime::MultiSignature;
   Clone, Copy, Debug, Encode, Decode, CompactAs, Default, PartialEq, Eq, PartialOrd, Ord,
 )]
 #[cfg_attr(all(feature = "std", feature = "type_info"), derive(TypeInfo))]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(transparent))]
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct OldWeight(pub u64);
 
 // Re-impl `per_things` to support serde
@@ -40,7 +39,7 @@ pub mod per_things {
   #[derive(Clone, Debug, Encode, Decode, PartialEq, Eq, PartialOrd, Ord)]
   #[cfg_attr(feature = "std", derive(Hash))]
   #[cfg_attr(all(feature = "std", feature = "type_info"), derive(TypeInfo))]
-  #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+  #[derive(Serialize, Deserialize)]
   pub struct Perbill(pub u32);
 
   impl CompactAs for Perbill {
@@ -70,7 +69,7 @@ pub mod per_things {
   #[derive(Clone, Debug, Encode, Decode, PartialEq, Eq, PartialOrd, Ord)]
   #[cfg_attr(feature = "std", derive(Hash))]
   #[cfg_attr(all(feature = "std", feature = "type_info"), derive(TypeInfo))]
-  #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+  #[derive(Serialize, Deserialize)]
   pub struct PerU16(pub u16);
 
   impl CompactAs for PerU16 {
@@ -100,7 +99,7 @@ pub mod per_things {
   #[derive(Clone, Debug, Encode, Decode, PartialEq, Eq, PartialOrd, Ord)]
   #[cfg_attr(feature = "std", derive(Hash))]
   #[cfg_attr(all(feature = "std", feature = "type_info"), derive(TypeInfo))]
-  #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+  #[derive(Serialize, Deserialize)]
   pub struct Permill(pub u32);
 
   impl CompactAs for Permill {
@@ -130,7 +129,7 @@ pub mod per_things {
   #[derive(Clone, Debug, Encode, Decode, PartialEq, Eq, PartialOrd, Ord)]
   #[cfg_attr(feature = "std", derive(Hash))]
   #[cfg_attr(all(feature = "std", feature = "type_info"), derive(TypeInfo))]
-  #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+  #[derive(Serialize, Deserialize)]
   pub struct Percent(pub u8);
 
   impl CompactAs for Percent {
@@ -158,19 +157,11 @@ pub mod per_things {
   }
 }
 
-#[cfg(not(feature = "serde"))]
-pub trait AccountTraits: Clone + Encode + Decode + Default + FromStr {}
-
-#[cfg(not(feature = "serde"))]
-impl<T> AccountTraits for T where T: Clone + Encode + Decode + Default + FromStr {}
-
-#[cfg(feature = "serde")]
 pub trait AccountTraits:
   Clone + Encode + Decode + Default + FromStr + ser::Serialize + DeserializeOwned
 {
 }
 
-#[cfg(feature = "serde")]
 impl<T> AccountTraits for T where
   T: Clone + Encode + Decode + Default + FromStr + ser::Serialize + DeserializeOwned
 {
@@ -268,13 +259,6 @@ impl FromStr for AccountId {
       }
       _ => Ok(AccountId::from_ss58check(s)?),
     }
-  }
-}
-
-#[cfg(not(feature = "serde"))]
-impl AccountId {
-  pub fn to_ss58check(&self) -> String {
-    format!("0x{}", hex::encode(&self.0))
   }
 }
 

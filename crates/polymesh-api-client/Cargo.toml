@@ -1,6 +1,6 @@
 [package]
 name = "polymesh-api-client"
-version = "3.15.1"
+version = "3.16.0"
 edition = "2021"
 authors = ["Robert G. Jakabosky <robert@polymesh.network>"]
 license = "Apache-2.0"
@@ -12,7 +12,7 @@ homepage = "https://github.com/PolymeshAssociation/polymesh-api"
 [dependencies]
 thiserror = "1.0.31"
 log = "0.4"
-hex = { version = "0.4", default-features = false, features = ["alloc"] }
+hex = { version = "0.4", default-features = false, features = ["alloc", "serde"] }
 
 futures-core = { version = "0.3", default-features = false }
 async-stream = { version = "0.3" }
@@ -22,20 +22,20 @@ http = { version = "0.2.8" }
 
 serde_json = { workspace = true, features = ["preserve_order", "arbitrary_precision"] }
 serde = { workspace = true }
-impl-serde = { workspace = true, default-features = false, optional = true }
-serde-big-array = { workspace = true, optional = true }
-uuid = { version = "1.11", default-features = false }
+impl-serde = { workspace = true, default-features = false }
+serde-big-array = { workspace = true }
+uuid = { version = "1.11", default-features = false, features = ["serde"] }
 
 # substrate
-codec = { version = "3", package = "parity-scale-codec", default-features = false }
+codec = { version = "3", package = "parity-scale-codec", default-features = false, features = ["serde"] }
 frame-metadata = { workspace = true, default-features = false }
-primitive-types = { workspace = true, default-features = false, features = ["codec"] }
+primitive-types = { workspace = true, default-features = false, features = ["codec", "impl-serde"] }
 scale-info = { workspace = true, default-features = false, optional = true }
-sp-arithmetic = { workspace = true, default-features = false }
-sp-core = { workspace = true, default-features = false }
-sp-runtime = { workspace = true, default-features = false }
+sp-arithmetic = { workspace = true, default-features = false, features = ["serde"] }
+sp-core = { workspace = true, default-features = false, features = ["serde", "impl-serde"] }
+sp-runtime = { workspace = true, default-features = false, features = ["serde"] }
 sp-std = { workspace = true, default-features = false }
-sp-weights = { workspace = true, default-features = false }
+sp-weights = { workspace = true, default-features = false, features = ["serde"] }
 
 subxt-signer = { workspace = true, default-features = false, features = ["sr25519", "ecdsa"] }
 
@@ -51,7 +51,7 @@ jsonrpsee = { version = "0.20", default-features = false, features = ["client"] 
 tokio = { version = "1", features = ["rt"] }
 jsonrpsee = { version = "0.20", default-features = false, features = ["wasm-client"] }
 
-sp-application-crypto = { workspace = true, default-features = false }
+sp-application-crypto = { workspace = true, default-features = false, features = ["serde"] }
 sp-io = { workspace = true, default-features = false, features = ["disable_oom", "disable_panic_handler", "disable_allocator"] }
 
 [dev-dependencies]
@@ -64,7 +64,7 @@ lazy_static = "1.4.0"
 frame-metadata = { workspace = true, default-features = false, features = ["v14"] }
 
 [features]
-default = [ "std", "serde", "type_info", "v12", "v13", "v14" ]
+default = [ "std", "type_info", "v12", "v13", "v14" ]
 
 polymesh_v8 = []
 
@@ -76,23 +76,11 @@ wasm = [
 
 type_info = [
   "scale-info",
-  "serde",
   "primitive-types/scale-info"
 ]
 
-serde = [
-  "impl-serde",
-  "serde-big-array",
-  "hex/serde",
-  "uuid/serde",
-  "sp-core/serde",
-  "sp-core/impl-serde",
-  "sp-weights/serde",
-  "primitive-types/impl-serde",
-  "sp-arithmetic/serde",
-  "sp-runtime/serde",
-  "sp-application-crypto/serde"
-]
+# Deprecated: serde support is always enabled.  Kept as a no-op for compatibility.
+serde = []
 
 v12 = ["frame-metadata/v12"]
 v13 = ["frame-metadata/v13"]

@@ -7,28 +7,19 @@ use sp_std::prelude::*;
 
 use async_trait::async_trait;
 
-#[cfg(feature = "serde")]
 use serde::{de::DeserializeOwned, ser::Serialize};
 
 use crate::*;
 
-#[cfg(feature = "serde")]
 pub trait RuntimeTraits:
   Clone + Encode + Decode + Serialize + DeserializeOwned + core::fmt::Debug
 {
 }
 
-#[cfg(not(feature = "serde"))]
-pub trait RuntimeTraits: Clone + Encode + Decode + core::fmt::Debug {}
-
-#[cfg(feature = "serde")]
 impl<T> RuntimeTraits for T where
   T: Clone + Encode + Decode + Serialize + DeserializeOwned + core::fmt::Debug
 {
 }
-
-#[cfg(not(feature = "serde"))]
-impl<T> RuntimeTraits for T where T: Clone + Encode + Decode + core::fmt::Debug {}
 
 pub trait RuntimeEnumTraits: RuntimeTraits + EnumInfo {}
 
@@ -42,8 +33,7 @@ pub trait EnumInfo: Into<&'static str> {
   }
 }
 
-#[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum ExtrinsicResult<Api: ChainApi + ?Sized> {
   Success(Api::DispatchInfo),
   Failed(Api::DispatchInfo, Api::DispatchError),
