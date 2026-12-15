@@ -184,9 +184,6 @@ mod v14 {
       // Detect the chain runtime path.
       let runtime_ty = md.types.resolve(md.ty.id()).unwrap();
       let runtime_namespace = runtime_ty.path().namespace();
-      #[cfg(feature = "ink")]
-      let api_interface = quote!(::polymesh_api_ink);
-      #[cfg(not(feature = "ink"))]
       let api_interface = quote!(::polymesh_api_client);
 
       let call = quote! { runtime::RuntimeCall };
@@ -218,7 +215,6 @@ mod v14 {
             "sp_runtime::MultiSignature",
             quote!(#api_interface::MultiSignature),
           ),
-          #[cfg(not(feature = "ink"))]
           ("sp_runtime::generic::era::Era", quote!(#api_interface::Era)),
           (
             "sp_arithmetic::per_things::Perbill",
@@ -304,68 +300,52 @@ mod v14 {
         .into_iter()
         .map(|(old, new)| (old.to_string(), new.to_string())),
       );
-      let ink_derives = quote! {
-        #[cfg_attr(all(feature = "ink", feature = "std"), derive(::ink::storage::traits::StorageLayout))]
-      };
-      let ink_enum_derives = quote! {
+      let copy_derives = quote! {
         #[derive(Copy)]
-        #[cfg_attr(all(feature = "ink", feature = "std"), derive(::ink::storage::traits::StorageLayout))]
       };
-      let ink_extra_derives = quote! {
+      let default_derives = quote! {
         #[derive(Default)]
-        #[cfg_attr(all(feature = "ink", feature = "std"), derive(::ink::storage::traits::StorageLayout))]
       };
-      let ink_id_derives = quote! {
+      let id_derives = quote! {
         #[derive(Copy, Default)]
-        #[cfg_attr(all(feature = "ink", feature = "std"), derive(::ink::storage::traits::StorageLayout))]
       };
       let custom_derives = BTreeMap::from_iter(
         [
           // Asset types.
-          ("AssetName", &ink_extra_derives),
-          ("AssetType", &ink_enum_derives),
-          ("NonFungibleType", &ink_enum_derives),
-          ("AssetIdentifier", &ink_enum_derives),
-          ("CustomAssetTypeId", &ink_id_derives),
-          ("FundingRoundName", &ink_extra_derives),
-          ("Ticker", &ink_id_derives),
-          ("AssetId", &ink_id_derives),
-          ("AssetID", &ink_id_derives),
-          // Settlement leg and portfolio move types.
-          ("Fund", &ink_derives),
-          ("FundDescription", &ink_derives),
-          ("FungibleToken", &ink_derives),
-          ("NFTId", &ink_id_derives),
-          ("NFTs", &ink_derives),
-          ("Leg", &ink_derives),
-          ("FungibleLeg", &ink_derives),
-          ("NonFungibleLeg", &ink_derives),
-          ("OffChainLeg", &ink_derives),
+          ("AssetName", &default_derives),
+          ("AssetType", &copy_derives),
+          ("NonFungibleType", &copy_derives),
+          ("AssetIdentifier", &copy_derives),
+          ("CustomAssetTypeId", &id_derives),
+          ("FundingRoundName", &default_derives),
+          ("Ticker", &id_derives),
+          ("AssetId", &id_derives),
+          ("AssetID", &id_derives),
+          // NFT types.
+          ("NFTId", &id_derives),
           // Portfolio
-          ("PortfolioId", &ink_enum_derives),
-          ("PortfolioKind", &ink_enum_derives),
-          ("PortfolioNumber", &ink_id_derives),
-          ("MovePortfolioItem", &ink_derives),
-          ("Memo", &ink_derives),
+          ("PortfolioId", &copy_derives),
+          ("PortfolioKind", &copy_derives),
+          ("PortfolioNumber", &id_derives),
           // Settlement types.
-          ("VenueId", &ink_id_derives),
-          ("VenueDetails", &ink_extra_derives),
-          ("VenueType", &ink_enum_derives),
-          ("LegId", &ink_id_derives),
-          ("InstructionId", &ink_id_derives),
-          ("AffirmationStatus", &ink_enum_derives),
-          ("InstructionStatus", &ink_enum_derives),
-          ("LegStatus", &ink_enum_derives),
-          ("SettlementType", &ink_enum_derives),
+          ("VenueId", &id_derives),
+          ("VenueDetails", &default_derives),
+          ("VenueType", &copy_derives),
+          ("LegId", &id_derives),
+          ("InstructionId", &id_derives),
+          ("AffirmationStatus", &copy_derives),
+          ("InstructionStatus", &copy_derives),
+          ("LegStatus", &copy_derives),
+          ("SettlementType", &copy_derives),
           // Confidential Asset types.
-          ("LegParty", &ink_enum_derives),
-          ("TransactionStatus", &ink_enum_derives),
-          ("TransactionId", &ink_id_derives),
-          ("TransactionLegId", &ink_id_derives),
-          ("ConfidentialAccount", &ink_id_derives),
-          ("MediatorAccount", &ink_id_derives),
-          ("ConfidentialTransactionRole", &ink_enum_derives),
-          ("CompressedElgamalPublicKey", &ink_id_derives),
+          ("LegParty", &copy_derives),
+          ("TransactionStatus", &copy_derives),
+          ("TransactionId", &id_derives),
+          ("TransactionLegId", &id_derives),
+          ("ConfidentialAccount", &id_derives),
+          ("MediatorAccount", &id_derives),
+          ("ConfidentialTransactionRole", &copy_derives),
+          ("CompressedElgamalPublicKey", &id_derives),
         ]
         .into_iter()
         .map(|(name, code)| (name.to_string(), code.clone())),
@@ -842,7 +822,6 @@ mod v14 {
       if keys_len > 0 {
         quote! {
           #(#[doc = #docs])*
-          #[cfg(not(feature = "ink"))]
           pub async fn #storage_ident(&self, #keys) -> ::polymesh_api_client::error::Result<#return_ty> {
             use ::codec::Encode;
             let mut buf = ::alloc::vec::Vec::with_capacity(512);
@@ -852,32 +831,13 @@ mod v14 {
             let value = self.api.client.get_storage_by_key(key, self.at).await?;
             #return_value
           }
-
-          #(#[doc = #docs])*
-          #[cfg(feature = "ink")]
-          pub fn #storage_ident(&self, #keys) -> ::polymesh_api_ink::error::Result<#return_ty> {
-            use ::codec::Encode;
-            let mut buf = ::alloc::vec::Vec::with_capacity(512);
-            buf.extend([#(#key_prefix,)*]);
-            #hashing
-            let value = self.api.read_storage(buf)?;
-            #return_value
-          }
         }
       } else {
         quote! {
           #(#[doc = #docs])*
-          #[cfg(not(feature = "ink"))]
           pub async fn #storage_ident(&self) -> ::polymesh_api_client::error::Result<#return_ty> {
             let key = ::polymesh_api_client::StorageKey(::alloc::vec![#(#key_prefix,)*]);
             let value = self.api.client.get_storage_by_key(key, self.at).await?;
-            #return_value
-          }
-
-          #(#[doc = #docs])*
-          #[cfg(feature = "ink")]
-          pub fn #storage_ident(&self) -> ::polymesh_api_ink::error::Result<#return_ty> {
-            let value = self.api.read_storage(::alloc::vec![#(#key_prefix,)*])?;
             #return_value
           }
         }
@@ -994,19 +954,16 @@ mod v14 {
     fn gen_func(
       &self,
       mod_name: &str,
-      mod_idx: u8,
       mod_call_ty: u32,
       md: &Variant<PortableForm>,
     ) -> TokenStream {
       let mod_call_ident = format_ident!("{mod_name}");
       let mod_call = self.type_name(mod_call_ty, false, true).unwrap();
       let func_name = md.name();
-      let func_idx = md.index();
       let func_ident = format_ident!("{}", func_name.to_snake_case());
 
       let mut fields = TokenStream::new();
       let mut field_names = TokenStream::new();
-      let mut fields_encode = TokenStream::new();
       for (idx, field) in md.fields().iter().enumerate() {
         let name = field
           .name()
@@ -1021,9 +978,6 @@ mod v14 {
         } else {
           field_names.append_all(quote! {#name,});
         }
-        fields_encode.append_all(quote! {
-          #name.encode_to(&mut buf);
-        });
       }
 
       let docs = md.docs();
@@ -1031,32 +985,15 @@ mod v14 {
       if md.fields().len() > 0 {
         quote! {
           #(#[doc = #docs])*
-          #[cfg(not(feature = "ink"))]
           pub fn #func_ident(&self, #fields) -> ::polymesh_api_client::error::Result<super::super::WrappedCall> {
             self.api.wrap_call(#call_ty::#mod_call_ident(types::#mod_call::#func_ident { #field_names }))
-          }
-
-          #(#[doc = #docs])*
-          #[cfg(feature = "ink")]
-          pub fn #func_ident(&self, #fields) -> super::super::WrappedCall {
-            use ::codec::Encode;
-            let mut buf = ::alloc::vec![#mod_idx, #func_idx];
-            #fields_encode
-            self.api.wrap_call(buf)
           }
         }
       } else {
         quote! {
           #(#[doc = #docs])*
-          #[cfg(not(feature = "ink"))]
           pub fn #func_ident(&self) -> ::polymesh_api_client::error::Result<super::super::WrappedCall> {
             self.api.wrap_call(#call_ty::#mod_call_ident(types::#mod_call::#func_ident))
-          }
-
-          #(#[doc = #docs])*
-          #[cfg(feature = "ink")]
-          pub fn #func_ident(&self) -> super::super::WrappedCall {
-            self.api.wrap_call(::alloc::vec![#mod_idx, #func_idx])
           }
         }
       }
@@ -1066,7 +1003,6 @@ mod v14 {
       &self,
       md: &frame_metadata::v14::PalletMetadata<PortableForm>,
     ) -> (Ident, Ident, Ident, Ident, TokenStream) {
-      let mod_idx = md.index;
       let mod_name = &md.name;
       let mod_call_api = format_ident!("{}CallApi", mod_name);
       let mod_query_api = format_ident!("{}QueryApi", mod_name);
@@ -1088,7 +1024,7 @@ mod v14 {
           TypeDef::Variant(v) => {
             let mod_call_ty = calls.ty.id();
             for v in v.variants() {
-              let code = self.gen_func(mod_name, mod_idx, mod_call_ty, v);
+              let code = self.gen_func(mod_name, mod_call_ty, v);
               call_fields.append_all(code);
             }
           }
@@ -1129,7 +1065,6 @@ mod v14 {
           #[derive(Clone)]
           pub struct #mod_query_api<'api> {
             pub(crate) api: &'api super::super::Api,
-            #[cfg(not(feature = "ink"))]
             pub(crate) at: Option<::polymesh_api_client::BlockHash>,
           }
 
@@ -1138,13 +1073,11 @@ mod v14 {
           }
 
           #[derive(Clone)]
-          #[cfg(not(feature = "ink"))]
           pub struct #mod_paged_query_api<'api> {
             pub(crate) api: &'api super::super::Api,
             pub(crate) at: Option<::polymesh_api_client::BlockHash>,
           }
 
-          #[cfg(not(feature = "ink"))]
           impl<'api> #mod_paged_query_api<'api> {
             #paged_query_fields
           }
@@ -1372,7 +1305,6 @@ mod v14 {
           }
         }
 
-        #[cfg(not(feature = "ink"))]
         impl #params ::polymesh_api_client::EnumInfo for #ty_ident #params {
           fn as_name(&self) -> &'static str {
             self.as_static_str()
@@ -1480,7 +1412,6 @@ mod v14 {
           }
         }
 
-        #[cfg(not(feature = "ink"))]
         impl ::polymesh_api_client::EnumInfo for RuntimeError {
           fn as_name(&self) -> &'static str {
             self.as_static_str()
@@ -1532,7 +1463,6 @@ mod v14 {
           }
         }
 
-        #[cfg(not(feature = "ink"))]
         impl ::polymesh_api_client::EnumInfo for #ty_ident {
           fn as_name(&self) -> &'static str {
             self.as_static_str()
@@ -1637,7 +1567,6 @@ mod v14 {
           }
         }
 
-        #[cfg(not(feature = "ink"))]
         impl ::polymesh_api_client::EnumInfo for #ty_ident {
           fn as_name(&self) -> &'static str {
             self.as_static_str()
@@ -1921,14 +1850,12 @@ mod v14 {
             pub fn #ident(&self) -> api::#ident::#query_api<'api> {
               api::#ident::#query_api {
                 api: self.api,
-                #[cfg(not(feature = "ink"))]
                 at: self.at,
               }
             }
           });
 
           paged_query_fields.append_all(quote! {
-            #[cfg(not(feature = "ink"))]
             pub fn #ident(&self) -> api::#ident::#paged_query_api<'api> {
               api::#ident::#paged_query_api {
                 api: self.api,
@@ -1971,43 +1898,20 @@ mod v14 {
 
         #[derive(Clone)]
         pub struct Api {
-          #[cfg(not(feature = "ink"))]
           client: ::polymesh_api_client::Client,
         }
 
         impl Api {
-          #[cfg(feature = "ink")]
-          pub fn new() -> Self {
-            Self {}
-          }
-
-          #[cfg(feature = "ink")]
-          pub fn runtime(&self) -> ::polymesh_api_ink::extension::PolymeshRuntimeInstance {
-            ::polymesh_api_ink::extension::new_instance()
-          }
-
-          #[cfg(feature = "ink")]
-          pub fn read_storage<T: ::codec::Decode>(&self, key: ::alloc::vec::Vec<u8>) -> ::polymesh_api_ink::error::Result<Option<T>> {
-            let runtime = self.runtime();
-            let value = runtime.read_storage(key.into())?
-              .map(|data| T::decode(&mut data.as_slice()))
-              .transpose()?;
-            Ok(value)
-          }
-
-          #[cfg(not(feature = "ink"))]
           pub async fn new(url: &str) -> ::polymesh_api_client::error::Result<Self> {
             Ok(Self {
               client: ::polymesh_api_client::Client::new(url).await?
             })
           }
 
-          #[cfg(not(feature = "ink"))]
           pub fn default_mortal_era_period(&self) -> u64 {
             self.client.default_mortal_era_period()
           }
 
-          #[cfg(not(feature = "ink"))]
           pub fn set_default_mortal_era_period(&self, period: u64) {
             self.client.set_default_mortal_era_period(period);
           }
@@ -2016,46 +1920,29 @@ mod v14 {
             CallApi { api: self }
           }
 
-          #[cfg(not(feature = "ink"))]
           pub fn query(&self) -> QueryApi<'_> {
             QueryApi { api: self, at: None }
           }
 
-          #[cfg(feature = "ink")]
-          pub fn query(&self) -> QueryApi<'_> {
-            QueryApi { api: self }
-          }
-
-          #[cfg(not(feature = "ink"))]
           pub fn query_at(&self, block: ::polymesh_api_client::BlockHash) -> QueryApi<'_> {
             QueryApi { api: self, at: Some(block) }
           }
 
-          #[cfg(not(feature = "ink"))]
           pub fn paged_query(&self) -> PagedQueryApi<'_> {
             PagedQueryApi { api: self, at: None }
           }
 
-          #[cfg(not(feature = "ink"))]
           pub fn paged_query_at(&self, block: ::polymesh_api_client::BlockHash) -> PagedQueryApi<'_> {
             PagedQueryApi { api: self, at: Some(block) }
           }
 
-          #[cfg(not(feature = "ink"))]
           pub fn wrap_call(&self, call: types::#call_ty) -> ::polymesh_api_client::Result<WrappedCall> {
             Ok(WrappedCall::new(self, call))
           }
-
-          #[cfg(feature = "ink")]
-          pub fn wrap_call(&self, call: ::alloc::vec::Vec<u8>) -> WrappedCall {
-            WrappedCall::new(call)
-          }
         }
 
-        #[cfg(not(feature = "ink"))]
         use alloc::boxed::Box;
         #[async_trait::async_trait]
-        #[cfg(not(feature = "ink"))]
         impl ::polymesh_api_client::ChainApi for Api {
           type RuntimeCall = types::#call_ty;
           type RuntimeEvent = types::#event_ty;
@@ -2099,22 +1986,15 @@ mod v14 {
           #call_fields
         }
 
-        #[cfg(not(feature = "ink"))]
         pub type WrappedCall = ::polymesh_api_client::Call<Api>;
-        #[cfg(not(feature = "ink"))]
         pub type TransactionResults = ::polymesh_api_client::TransactionResults<Api>;
 
-        #[cfg(feature = "ink")]
-        pub type WrappedCall = ::polymesh_api_ink::Call;
-
-        #[cfg(not(feature = "ink"))]
         impl From<WrappedCall> for types::#call_ty {
           fn from(wrapped: WrappedCall) -> Self {
             wrapped.into_runtime_call()
           }
         }
 
-        #[cfg(not(feature = "ink"))]
         impl From<&WrappedCall> for types::#call_ty {
           fn from(wrapped: &WrappedCall) -> Self {
             wrapped.runtime_call().clone()
@@ -2124,7 +2004,6 @@ mod v14 {
         #[derive(Clone)]
         pub struct QueryApi<'api> {
           api: &'api Api,
-          #[cfg(not(feature = "ink"))]
           at: Option<::polymesh_api_client::BlockHash>,
         }
 
@@ -2133,13 +2012,11 @@ mod v14 {
         }
 
         #[derive(Clone)]
-        #[cfg(not(feature = "ink"))]
         pub struct PagedQueryApi<'api> {
           api: &'api Api,
           at: Option<::polymesh_api_client::BlockHash>,
         }
 
-        #[cfg(not(feature = "ink"))]
         impl<'api> PagedQueryApi<'api> {
           #paged_query_fields
         }

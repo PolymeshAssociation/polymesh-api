@@ -34,10 +34,6 @@ download_metadata = [
   "polymesh-api-client/type_info",
 ]
 
-ink = [
-  "polymesh-api-codegen/ink",
-]
-
 no_std = [
   "polymesh-api-codegen/no_std",
 ]

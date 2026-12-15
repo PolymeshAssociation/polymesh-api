@@ -15,7 +15,6 @@ members = [
   "crates/polymesh-api-codegen",
   "crates/polymesh-api-client",
   "crates/polymesh-api-client-extras",
-  "crates/polymesh-api-ink",
   "crates/polymesh-api-tester",
   "crates/polymesh-offline-signer",
   "crates/polymesh-tools",
@@ -38,7 +37,6 @@ members = [
 [workspace.dependencies]
 # Our crates
 polymesh-api-client = { version = "3.15.1", path = "crates/polymesh-api-client", default-features = false }
-polymesh-api-ink = { version = "1.7.0", path = "crates/polymesh-api-ink", default-features = false }
 polymesh-api-codegen = { version = "3.9.2", path = "crates/polymesh-api-codegen", default-features = false }
 polymesh-api-codegen-macro = { version = "3.8.0", path = "crates/polymesh-api-codegen-macro", default-features = false }
 polymesh-api = { version = "3.14.1", path = "./", default-features = false }
@@ -62,9 +60,6 @@ sp-weights = { version = "34.0", default-features = false }
 # Subxt signer
 subxt-signer = { version = "0.44", default-features = false }
 
-# Ink!
-ink = { version = "4.3", default-features = false }
-
 # Other shared deps.
 serde_json = { version = "1.0", default-features = false }
 serde-big-array = { version = "0.4.1" }
@@ -77,10 +72,6 @@ log = "0.4"
 
 polymesh-api-codegen-macro = { workspace = true, default-features = false }
 polymesh-api-client = { workspace = true, optional = true, default-features = false }
-
-# For Ink! Smart Contract support.
-polymesh-api-ink = { workspace = true, optional = true, default-features = false }
-ink = { workspace = true, optional = true, default-features = false }
 
 # substrate
 codec = { version = "3", package = "parity-scale-codec", default-features = false }
@@ -122,15 +113,6 @@ v14 = [
   "polymesh-api-client/v14",
 ]
 
-ink = [
-  "polymesh-api-codegen-macro/v14",
-  "polymesh-api-ink",
-  "polymesh-api-codegen-macro/ink",
-  "polymesh-api-codegen-macro/no_std",
-  "dep:ink",
-  "type_info",
-]
-
 type_info = [
   "scale-info",
   "polymesh-api-client?/type_info",
@@ -153,7 +135,5 @@ serde = [
 std = [
   "polymesh-api-codegen-macro/std",
   "polymesh-api-client?/std",
-  "polymesh-api-ink?/std",
   "scale-info?/std",
-  "ink?/std",
 ]

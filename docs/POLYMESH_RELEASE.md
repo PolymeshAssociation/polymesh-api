@@ -13,10 +13,9 @@
 # Publishing order for all crates
 
 1. `crates/polymesh-api-client`
-2. `crates/polymesh-api-ink`
-3. `crates/polymesh-api-codegen`
-4. `crates/polymesh-api-codegen-macro`
-5. `polymesh-api`
-6. `crates/polymesh-api-client-extras`
-7. `crates/polymesh-api-tester`
-8. `crates/polymesh-offline-signer`
+2. `crates/polymesh-api-codegen`
+3. `crates/polymesh-api-codegen-macro`
+4. `polymesh-api`
+5. `crates/polymesh-api-client-extras`
+6. `crates/polymesh-api-tester`
+7. `crates/polymesh-offline-signer`

@@ -25,6 +25,3 @@ pub use polymesh::*;
 pub use polymesh_api_client as client;
 #[cfg(feature = "rpc")]
 pub use polymesh_api_client::{ChainApi, Client};
-
-#[cfg(feature = "ink")]
-pub use polymesh_api_ink as ink;
