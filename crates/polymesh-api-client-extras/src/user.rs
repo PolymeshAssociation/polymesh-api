@@ -1,9 +1,6 @@
 use core::ops::{Deref, DerefMut};
 
-#[cfg(feature = "polymesh_v8")]
 use polymesh_api::polymesh::types::pallet_balances::types::AccountData;
-#[cfg(not(feature = "polymesh_v8"))]
-use polymesh_api::polymesh::types::pallet_balances::AccountData;
 use polymesh_api::{
   client::{dev, AccountId, DefaultSigner, IdentityId, Result, Signer},
   polymesh::types::{frame_system::AccountInfo, polymesh_primitives::secondary_key::KeyRecord},
@@ -142,16 +139,6 @@ impl PolymeshHelper {
         let balance = balances[idx];
         if balance < self.init_polyx {
           // Transfer some funds to the user.
-          #[cfg(not(feature = "polymesh_v8"))]
-          fund_calls.push(
-            self
-              .api
-              .call()
-              .balances()
-              .set_balance(account.into(), self.init_polyx, 0)?
-              .into(),
-          );
-          #[cfg(feature = "polymesh_v8")]
           fund_calls.push(
             self
               .api
@@ -290,15 +277,6 @@ impl PolymeshHelper {
     Ok(did)
   }
 
-  #[cfg(not(feature = "polymesh_v8"))]
-  pub async fn get_account_info(
-    &self,
-    account: AccountId,
-  ) -> Result<AccountInfo<u32, AccountData>> {
-    Ok(self.api.query().system().account(account).await?)
-  }
-
-  #[cfg(feature = "polymesh_v8")]
   pub async fn get_account_info(
     &self,
     account: AccountId,

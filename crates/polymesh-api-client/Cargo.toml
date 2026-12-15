@@ -66,6 +66,7 @@ frame-metadata = { workspace = true, default-features = false, features = ["v14"
 [features]
 default = [ "std", "type_info", "v12", "v13", "v14" ]
 
+# Deprecated: Polymesh v8 is the only supported version.  Kept as a no-op for compatibility.
 polymesh_v8 = []
 
 wasm = [

@@ -46,8 +46,6 @@ pub struct TargetIdAuthorization {
 #[derive(Encode, Decode, Clone, PartialEq, Eq, Debug)]
 pub struct Receipt {
   /// Unique receipt number set by the signer for their receipts.
-  #[cfg(feature = "polymesh_v7")]
-  pub uid: u64,
   /// The [`InstructionId`] of the instruction for which the receipt is for.
   pub instruction_id: InstructionId,
   /// The [`LegId`] of the leg for which the receipt is for.
@@ -108,10 +106,6 @@ fn match_created_id(event: &RuntimeEvent) -> Option<CreatedIds> {
     }
     RuntimeEvent::Identity(IdentityEvent::DidCreated(id, ..)) => {
       Some(CreatedIds::IdentityCreated(*id))
-    }
-    #[cfg(not(feature = "polymesh_v8"))]
-    RuntimeEvent::Identity(IdentityEvent::ChildDidCreated(_, id, ..)) => {
-      Some(CreatedIds::ChildIdentityCreated(*id))
     }
     RuntimeEvent::MultiSig(MultiSigEvent::MultiSigCreated { multisig, .. }) => {
       Some(CreatedIds::MultiSigCreated(*multisig))
@@ -179,10 +173,6 @@ pub async fn get_identity_id(res: &mut TransactionResults) -> Result<Option<Iden
     for rec in &events.0 {
       match &rec.event {
         RuntimeEvent::Identity(IdentityEvent::DidCreated(id, ..)) => {
-          return Some(*id);
-        }
-        #[cfg(not(feature = "polymesh_v8"))]
-        RuntimeEvent::Identity(IdentityEvent::ChildDidCreated(_, id, ..)) => {
           return Some(*id);
         }
         _ => (),

@@ -301,10 +301,7 @@ impl Decode for Extra {
     let era = Decode::decode(input)?;
     let nonce = Decode::decode(input)?;
     let tip = Decode::decode(input)?;
-    #[cfg(feature = "polymesh_v8")]
     let metadata_hash = Some(Decode::decode(input)?);
-    #[cfg(not(feature = "polymesh_v8"))]
-    let metadata_hash = None;
     Ok(Self {
       era,
       nonce,

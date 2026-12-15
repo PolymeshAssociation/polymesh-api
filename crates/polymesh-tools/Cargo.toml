@@ -24,7 +24,7 @@ blake2 = "0.10"
 codec = { version = "3", package = "parity-scale-codec", default-features = false, features = ["derive"] }
 wasmparser = "0.244"
 polymesh-api = { workspace = true, default-features = true }
-polymesh-api-tester = { workspace = true, default-features = false, features = ["polymesh_v8"] }
+polymesh-api-tester = { workspace = true, default-features = false }
 sp-weights = { workspace = true, default-features = false }
 
 # Runtime WASM inspection (version + setCode hash) from the Polymesh subwasm fork.

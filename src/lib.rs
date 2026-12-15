@@ -5,12 +5,8 @@ extern crate alloc;
 use polymesh_api_codegen_macro::*;
 
 #[cfg_attr(
-  all(not(feature = "download_metadata"), feature = "polymesh_v8"),
+  not(feature = "download_metadata"),
   codegen_api(metadata_file = "specs/polymesh_dev_spec_8002010.meta")
-)]
-#[cfg_attr(
-  all(not(feature = "download_metadata"), feature = "polymesh_v7"),
-  codegen_api(metadata_file = "specs/polymesh_dev_spec_7004000.meta")
 )]
 #[cfg_attr(
   feature = "download_metadata",

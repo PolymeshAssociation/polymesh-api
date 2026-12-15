@@ -18,6 +18,4 @@ sp-keyring = { workspace = true }
 subxt-signer = { workspace = true }
 
 polymesh-api = { workspace = true, default-features = true }
-polymesh-api-tester = { workspace = true, default-features = false, features = [
-    "polymesh_v8",
-] }
+polymesh-api-tester = { workspace = true, default-features = false }
