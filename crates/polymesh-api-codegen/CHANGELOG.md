@@ -7,6 +7,15 @@ Changes made before this file was started are not recorded here; see the git
 history.  For a summary of changes across all crates, see the
 [workspace changelog](../../CHANGELOG.md).
 
+## [Unreleased]
+
+### Added
+
+- `experimental_pqc` feature: maps the `polymesh_signatures::MultiSignature`
+  and `MultiPublicKey` types in chain metadata to the client's types.
+  Experimental (proof of concept): the API and the on-chain
+  formats may change in any release.
+
 ## [3.10.0]
 
 ### Removed

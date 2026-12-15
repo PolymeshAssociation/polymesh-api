@@ -117,6 +117,7 @@ impl PolymeshTester {
   }
 
   /// Like `get_user`, but the primary key is a post-quantum (ML-DSA-65) key.
+  #[cfg(feature = "experimental_pqc")]
   fn get_pq_user(&mut self, name: &str) -> Result<User> {
     use std::collections::hash_map::Entry;
     match self.users.entry(format!("pq:{name}")) {
@@ -134,7 +135,8 @@ impl PolymeshTester {
   ///
   /// The identity is created and funded by the CDD provider, so no on-chain
   /// (off-chain authorization) signature from the post-quantum key is needed.
-  /// Proof of concept.
+  /// Experimental (proof of concept).
+  #[cfg(feature = "experimental_pqc")]
   pub async fn pq_user(&mut self, name: &str) -> Result<User> {
     let mut user = self.get_pq_user(name)?;
     if user.did.is_none() {

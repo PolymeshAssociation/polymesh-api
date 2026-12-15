@@ -218,11 +218,12 @@ impl KeypairSigner for subxt_signer::ecdsa::Keypair {
   }
 }
 
-/// Post-quantum key pairs.  Proof of concept.
+/// Post-quantum key pairs.  Experimental (proof of concept).
 ///
 /// SURIs work as for other key types (`//Alice`, `<mnemonic>//hard`), but only hard
 /// derivation is supported.  The account id is a hash of the public key (see
 /// [`crate::signatures::pq_account_id`]).  Signatures include the public key.
+#[cfg(feature = "experimental_pqc")]
 macro_rules! impl_pq_keypair_signer {
   ($module:ident, $variant:ident, $name:literal) => {
     impl KeypairSigner for crate::signatures::$module::Pair {
@@ -254,14 +255,18 @@ macro_rules! impl_pq_keypair_signer {
   };
 }
 
+#[cfg(feature = "experimental_pqc")]
 impl_pq_keypair_signer!(ml_dsa65, MlDsa65, "ML-DSA-65");
+#[cfg(feature = "experimental_pqc")]
 impl_pq_keypair_signer!(ml_dsa87, MlDsa87, "ML-DSA-87");
+#[cfg(feature = "experimental_pqc")]
 impl_pq_keypair_signer!(fn_dsa512, FnDsa512, "FN-DSA-512");
 
-/// A k-of-n threshold key with local member signers.  Proof of concept.
+/// A k-of-n threshold key with local member signers.  Experimental (proof of concept).
 ///
 /// Signatures include the key set.  Build one with
 /// [`crate::signatures::ThresholdPair::new`]; it has no SURI form.
+#[cfg(feature = "experimental_pqc")]
 impl KeypairSigner for crate::signatures::ThresholdPair {
   fn account(&self) -> AccountId {
     self.account_id().into()
@@ -291,7 +296,8 @@ impl KeypairSigner for crate::signatures::ThresholdPair {
   }
 }
 
-/// Post-quantum (ML-DSA-65) signer.  Proof of concept.
+/// Post-quantum (ML-DSA-65) signer.  Experimental (proof of concept).
+#[cfg(feature = "experimental_pqc")]
 pub type PqSigner = PairSigner<crate::ml_dsa65::Pair>;
 
 #[derive(Clone)]

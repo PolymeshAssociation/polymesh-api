@@ -215,10 +215,12 @@ mod v14 {
             "sp_runtime::MultiSignature",
             quote!(#api_interface::MultiSignature),
           ),
+          #[cfg(feature = "experimental_pqc")]
           (
             "polymesh_signatures::MultiSignature",
             quote!(#api_interface::MultiSignature),
           ),
+          #[cfg(feature = "experimental_pqc")]
           (
             "polymesh_signatures::MultiPublicKey",
             quote!(#api_interface::MultiPublicKey),

@@ -18,11 +18,17 @@ history.
 | `polymesh-api-tester` | [crates/polymesh-api-tester/CHANGELOG.md](crates/polymesh-api-tester/CHANGELOG.md) |
 | `polymesh-offline-signer` | [crates/polymesh-offline-signer/CHANGELOG.md](crates/polymesh-offline-signer/CHANGELOG.md) |
 | `polymesh-tools` | [crates/polymesh-tools/CHANGELOG.md](crates/polymesh-tools/CHANGELOG.md) |
+| `polymesh-signatures` | [crates/polymesh-signatures/CHANGELOG.md](crates/polymesh-signatures/CHANGELOG.md) |
 
 ## Summary
 
 ### Unreleased
 
+- **Experimental post-quantum signatures.**  New `polymesh-signatures` crate
+  with ML-DSA-65, ML-DSA-87, FN-DSA-512 and k-of-n threshold signatures.  The
+  client, codegen and tester support is behind the new `experimental_pqc`
+  feature, which is off by default.  Without it, nothing changes and
+  `polymesh-signatures` is not a dependency.
 - **Polymesh v7 support dropped.**  Polymesh v8 is now the only supported
   chain version.  The `polymesh_v7` feature is removed from `polymesh-api`,
   `polymesh-api-client-extras` and `polymesh-api-tester`, and `polymesh_v8` is
@@ -55,6 +61,13 @@ Releases: `polymesh-api` 3.15.0, `polymesh-api-client` 3.16.0,
 ## polymesh-api
 
 ### [Unreleased]
+
+#### Added
+
+- `experimental_pqc` feature: enables `polymesh-api-client/experimental_pqc`
+  and maps the `polymesh_signatures` types in chain metadata to the client's
+  signature types.  Experimental (proof of concept): the API and the on-chain
+  formats may change in any release.
 
 #### Changed
 

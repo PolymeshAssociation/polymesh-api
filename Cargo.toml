@@ -100,6 +100,14 @@ default = [ "std", "rpc", "serde", "v14" ]
 # Deprecated: Polymesh v8 is the only supported version.  Kept as a no-op for compatibility.
 polymesh_v8 = []
 
+# Experimental: post-quantum (ML-DSA, FN-DSA) and threshold signature support.
+# Proof of concept: the API and on-chain formats may change in any release.
+experimental_pqc = [
+  "rpc",
+  "polymesh-api-client/experimental_pqc",
+  "polymesh-api-codegen-macro/experimental_pqc",
+]
+
 # Download the chain metadata from a RPC node.
 download_metadata = [
   "polymesh-api-codegen-macro/download_metadata",
