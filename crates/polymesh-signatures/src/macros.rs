@@ -76,28 +76,59 @@ macro_rules! crypto_bytes {
 }
 
 /// The backend functions of an ML-DSA parameter set, on `libcrux-ml-dsa`
-/// (see [`impl_pq_scheme`] for what they must provide).
+/// (see [`impl_pq_scheme`] for what they must provide).  `k` is the number of `t1` polynomials.
 macro_rules! impl_ml_dsa_backend {
-  ($backend:ident, $vk:ident, $sig:ident, $sk:ident) => {
+  ($backend:ident, $vk:ident, $sig:ident, $sk:ident, k: $k:expr) => {
     /// Length of `rho` at the start of an encoded public key; the rest is `t1`.
     const RHO_SIZE: usize = 32;
 
-    /// FIPS 204 context string used for every signature.
+    /// Number of `t1` polynomials.
+    const K: usize = $k;
+
+    /// FIPS 204 context string of single-key transaction signatures (pure mode).
     pub const CONTEXT: &[u8] = b"";
 
     /// The expanded signing key.
     #[derive(Clone)]
     struct SecretKey($backend::$sk);
 
-    /// A key whose `t1` part is all zeros.
+    /// A key for which signatures can be made without the secret: too few coefficients of
+    /// `u = 2^d * t1 mod± q` lie outside `[-gamma2, gamma2]` (Quantus-style count; an honest key
+    /// has about 15/16 of them outside).  Covers `t1 = 0`, every `t1` coefficient in
+    /// `{0, 1023}` (e.g. a key buffer of `0xFF` bytes) and sparse `t1`.
+    ///
+    /// Not a security boundary: a key whose secret is public is just as forgeable and can't be
+    /// detected.  It catches some wallet and serialization bugs.
     fn backend_is_degenerate(public: &Public) -> bool {
-      public.0[RHO_SIZE..].iter().all(|b| *b == 0)
+      const Q: i64 = 8_380_417;
+      const D: u32 = 13;
+      const GAMMA2: i64 = (Q - 1) / 32;
+      let t1 = &public.0[RHO_SIZE..];
+      let mut outside = 0usize;
+      // `t1` is packed 10 bits per coefficient, little-endian: 4 coefficients per 5 bytes.
+      for chunk in t1.chunks_exact(5) {
+        let bits = chunk
+          .iter()
+          .enumerate()
+          .fold(0u64, |acc, (i, b)| acc | (u64::from(*b) << (8 * i)));
+        for j in 0..4 {
+          let t = ((bits >> (10 * j)) & 0x3ff) as i64;
+          let mut u = (t << D) % Q;
+          if u > Q / 2 {
+            u -= Q;
+          }
+          if u.abs() > GAMMA2 {
+            outside += 1;
+          }
+        }
+      }
+      outside < K * 256 / 4
     }
 
-    fn backend_verify(public: &Public, message: &[u8], signature: &Signature) -> bool {
+    fn backend_verify(public: &Public, message: &[u8], ctx: &[u8], signature: &Signature) -> bool {
       let vk = $backend::$vk::new(public.0);
       let sig = $backend::$sig::new(signature.0);
-      $backend::verify(&vk, message, CONTEXT, &sig).is_ok()
+      $backend::verify(&vk, message, ctx, &sig).is_ok()
     }
 
     /// FIPS 204 `ML-DSA.KeyGen_internal(ξ)` with `ξ = seed`.
@@ -109,19 +140,24 @@ macro_rules! impl_ml_dsa_backend {
       )
     }
 
-    /// FIPS 204 deterministic signing (`rnd = 0^32`).  libcrux bounds the number of
-    /// rejection-sampling rounds; in the (negligible) case it gives up, sign hedged with
-    /// randomness derived from the seed and message, which still verifies.
-    fn backend_sign(secret: &SecretKey, seed: &Seed, message: &[u8]) -> Signature {
-      let mut rnd = [0u8; 32];
-      for attempt in 0u32.. {
-        if let Ok(sig) = $backend::sign(&secret.0, message, CONTEXT, rnd) {
-          return Signature::from_raw(*sig.as_ref());
-        }
-        rnd = (b"polymesh:ml-dsa:rnd", seed, message, attempt)
-          .using_encoded(sp_core::hashing::blake2_256);
-      }
-      unreachable!("signing retries until it succeeds")
+    /// FIPS 204 `ML-DSA.Sign` with randomness `rnd` (hedged when `rnd` is fresh).  `None` if
+    /// libcrux's bounded rejection-sampling loop gives up (probability at most 2^-256); the
+    /// caller retries with new randomness.
+    fn backend_sign(
+      secret: &SecretKey,
+      message: &[u8],
+      ctx: &[u8],
+      rnd: [u8; 32],
+    ) -> Option<Signature> {
+      $backend::sign(&secret.0, message, ctx, rnd)
+        .ok()
+        .map(|sig| Signature::from_raw(*sig.as_ref()))
+    }
+
+    /// Signing randomness without an OS RNG: FIPS 204's deterministic variant (`rnd = 0^32`).
+    #[allow(dead_code)]
+    fn backend_fallback_rnd(_seed: &Seed, _ctx: &[u8], _message: &[u8]) -> [u8; 32] {
+      [0u8; 32]
     }
   };
 }
@@ -129,18 +165,23 @@ macro_rules! impl_ml_dsa_backend {
 /// The items every single-key post-quantum scheme module has.
 ///
 /// The module must define, before invoking this macro:
-/// - `PUBLIC_KEY_SERIALIZED_SIZE`, `SIGNATURE_SERIALIZED_SIZE`;
-/// - `fn backend_verify(public: &Public, message: &[u8], signature: &Signature) -> bool`
+/// - `PUBLIC_KEY_SERIALIZED_SIZE`, `SIGNATURE_SERIALIZED_SIZE`, `CONTEXT` (the transaction
+///   context);
+/// - `fn backend_verify(public: &Public, message: &[u8], ctx: &[u8], signature: &Signature) -> bool`
 ///   (must never panic);
-/// - `fn backend_is_degenerate(public: &Public) -> bool`;
-/// - `struct SecretKey` (`Clone`), `fn backend_keygen(seed: &Seed) -> (SecretKey, Public)` and
-///   `fn backend_sign(secret: &SecretKey, seed: &Seed, message: &[u8]) -> Signature`.
+/// - `fn backend_is_degenerate(public: &Public) -> bool` (key generation and key import only,
+///   never verification);
+/// - `struct SecretKey` (`Clone`), `fn backend_keygen(seed: &Seed) -> (SecretKey, Public)`,
+///   `fn backend_sign(secret: &SecretKey, message: &[u8], ctx: &[u8], rnd: [u8; 32]) -> Option<Signature>`
+///   and `fn backend_fallback_rnd(seed: &Seed, ctx: &[u8], message: &[u8]) -> [u8; 32]` (signing
+///   randomness when there is no OS RNG).
 ///
 /// The optional `sign_cfg` predicate limits the signing items (`Pair::sign_raw` and the methods
-/// using it, `LeafSigner`) to the targets where `backend_sign` exists.
+/// using it) to the targets where `backend_sign` exists.
 ///
 /// `$variant` names the scheme in [`crate::PqScheme`], [`crate::SchemeId`],
-/// [`crate::MultiSignature`] and [`crate::MultiPublicKey`].
+/// [`crate::MultiSignature`], [`crate::MultiPublicKey`], [`crate::PqPublicKey`] and
+/// [`crate::PqSignature`].
 macro_rules! impl_pq_scheme {
   (
     variant: $variant:ident,
@@ -192,7 +233,11 @@ macro_rules! impl_pq_scheme {
         account_id(self)
       }
 
-      /// A key that needs no secret to produce signatures that verify.  Never accepted.
+      /// Does this key belong to a known family of keys that anyone can sign for?
+      ///
+      /// For key generation and for wallets importing a raw public key.  Verification does
+      /// **not** call it: it is not a security boundary (a key whose secret is public is just
+      /// as forgeable and can't be detected), only a check against some wallet bugs.
       pub fn is_degenerate(&self) -> bool {
         backend_is_degenerate(self)
       }
@@ -226,8 +271,8 @@ macro_rules! impl_pq_scheme {
 
       /// Like [`Self::verify`], with a chosen verifier.
       ///
-      /// Checks, in order: the key (inline, else from `keys`) is a key of this scheme, it isn't
-      /// degenerate, it hashes to `signer`, and the signature verifies.
+      /// Checks, in order: the key (inline, else from `keys`) is a key of this scheme, it hashes
+      /// to `signer`, and the signature verifies (transaction context [`CONTEXT`]).
       pub fn verify_with<L: PublicKeyLookup, V: PqVerifier + ?Sized>(
         &self,
         message: &[u8],
@@ -246,9 +291,8 @@ macro_rules! impl_pq_scheme {
             _ => return false,
           },
         };
-        !public.is_degenerate()
-          && &account_id(public) == signer
-          && verifier.verify(SCHEME, public.as_ref(), message, self.signature.as_ref())
+        &account_id(public) == signer
+          && verifier.verify(SCHEME, public.as_ref(), message, CONTEXT, self.signature.as_ref())
       }
     }
 
@@ -257,16 +301,26 @@ macro_rules! impl_pq_scheme {
       crate::pq_account_id(PqScheme::$variant, public.as_ref())
     }
 
-    /// Verify a signature (pure Rust).  Never panics: degenerate keys and malformed values
-    /// return `false`.
+    /// Verify a signature with the transaction context [`CONTEXT`] (pure Rust).  Never
+    /// panics: malformed values return `false`.
     pub fn verify(signature: &Signature, message: &[u8], public: &Public) -> bool {
-      !public.is_degenerate() && backend_verify(public, message, signature)
+      backend_verify(public, message, CONTEXT, signature)
     }
 
-    /// Like [`verify`], for raw bytes of any length (wrong lengths return `false`).
-    pub fn verify_bytes(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    /// Verify a signature made with context `ctx` (at most 255 bytes).
+    pub fn verify_with_context(
+      signature: &Signature,
+      message: &[u8],
+      ctx: &[u8],
+      public: &Public,
+    ) -> bool {
+      ctx.len() <= 255 && backend_verify(public, message, ctx, signature)
+    }
+
+    /// Like [`verify_with_context`], for raw bytes of any length (wrong lengths return `false`).
+    pub fn verify_bytes(public: &[u8], message: &[u8], ctx: &[u8], signature: &[u8]) -> bool {
       match (Public::try_from(public), Signature::try_from(signature)) {
-        (Ok(public), Ok(signature)) => verify(&signature, message, &public),
+        (Ok(public), Ok(signature)) => verify_with_context(&signature, message, ctx, &public),
         _ => false,
       }
     }
@@ -296,6 +350,10 @@ macro_rules! impl_pq_scheme {
           .try_into()
           .map_err(|_| SecretStringError::InvalidSeedLength)?;
         let (secret, public) = backend_keygen(&seed);
+        // Honest key generation practically never produces one; this catches bugs.
+        if backend_is_degenerate(&public) {
+          return Err(SecretStringError::InvalidSeed);
+        }
         Ok(Pair {
           seed,
           public,
@@ -338,10 +396,37 @@ macro_rules! impl_pq_scheme {
     }
 
     impl Pair {
-      /// Sign `message` (deterministic).
+      /// Sign `message` with the transaction context [`CONTEXT`].
+      ///
+      /// Hedged/randomized with fresh randomness from the OS RNG under `std`; without one, the
+      /// scheme's deterministic fallback.
       $(#[cfg($sign_cfg)])?
       pub fn sign_raw(&self, message: &[u8]) -> Signature {
-        backend_sign(&self.secret, &self.seed, message)
+        self.sign_with_context(message, CONTEXT)
+      }
+
+      /// Sign `message` with context `ctx` (at most 255 bytes), randomized as [`Self::sign_raw`].
+      $(#[cfg($sign_cfg)])?
+      pub fn sign_with_context(&self, message: &[u8], ctx: &[u8]) -> Signature {
+        assert!(ctx.len() <= 255, "context longer than 255 bytes");
+        loop {
+          let rnd = crate::signing_rnd()
+            .unwrap_or_else(|| backend_fallback_rnd(&self.seed, ctx, message));
+          if let Some(sig) = backend_sign(&self.secret, message, ctx, rnd) {
+            return sig;
+          }
+          // No OS RNG and the fallback failed: there is no new randomness to retry with.
+          #[cfg(not(feature = "std"))]
+          panic!("signing failed and no fresh randomness is available");
+        }
+      }
+
+      /// Sign with caller-chosen randomness.  **Known-answer tests only:** production signing
+      /// must use fresh randomness ([`Self::sign_with_context`]).
+      #[cfg(any(test, feature = "kat"))]
+      $(#[cfg($sign_cfg)])?
+      pub fn sign_raw_with_rnd(&self, message: &[u8], ctx: &[u8], rnd: [u8; 32]) -> Option<Signature> {
+        backend_sign(&self.secret, message, ctx, rnd)
       }
 
       /// Get the seed for this key.
@@ -391,26 +476,34 @@ macro_rules! impl_pq_scheme {
       }
     }
 
-    impl From<Public> for crate::LeafPublicKey {
+    impl From<Public> for crate::PqPublicKey {
       fn from(x: Public) -> Self {
         Self::$variant(Box::new(x))
       }
     }
 
-    impl From<Signature> for crate::LeafSignature {
+    impl From<Signature> for crate::PqSignature {
       fn from(x: Signature) -> Self {
         Self::$variant(Box::new(x))
       }
     }
 
     $(#[cfg($sign_cfg)])?
-    impl crate::LeafSigner for Pair {
-      fn leaf_public(&self) -> crate::LeafPublicKey {
+    impl crate::hybrid::PqSigner for Pair {
+      fn pq_public(&self) -> crate::PqPublicKey {
         self.public.into()
       }
 
-      fn sign_leaf(&self, message: &[u8]) -> crate::LeafSignature {
-        self.sign_raw(message).into()
+      fn pq_sign(&self, message: &[u8], ctx: &[u8]) -> crate::PqSignature {
+        self.sign_with_context(message, ctx).into()
+      }
+
+      #[cfg(any(test, feature = "kat"))]
+      fn pq_sign_with_rnd(&self, message: &[u8], ctx: &[u8], rnd: [u8; 32]) -> crate::PqSignature {
+        self
+          .sign_raw_with_rnd(message, ctx, rnd)
+          .expect("known-answer randomness signs")
+          .into()
       }
     }
   };
@@ -440,20 +533,52 @@ macro_rules! pq_scheme_tests {
         assert!(verify_bytes(
           pair.public().as_ref(),
           b"polymesh pq poc",
+          CONTEXT,
           s.signature.as_ref()
         ));
         assert!(!verify_bytes(
           &pair.public().as_ref()[1..],
           b"polymesh pq poc",
+          CONTEXT,
           s.signature.as_ref()
         ));
       }
 
       #[test]
-      fn signing_is_deterministic() {
+      fn signing_is_randomized_and_kat_signing_is_deterministic() {
         let pair = Pair::from_seed(&[7u8; 32]);
-        assert_eq!(pair.sign_raw(b"m"), pair.sign_raw(b"m"));
         assert_eq!(Pair::from_seed(&[7u8; 32]).public(), pair.public());
+        // Fresh randomness: two signatures of one message differ, and both verify.
+        let (a, b) = (pair.sign_raw(b"m"), pair.sign_raw(b"m"));
+        assert_ne!(a, b);
+        assert!(verify(&a, b"m", &pair.public()) && verify(&b, b"m", &pair.public()));
+        // Fixed randomness (known-answer tests only): deterministic.
+        let k1 = pair.sign_raw_with_rnd(b"m", CONTEXT, [3; 32]).unwrap();
+        let k2 = pair.sign_raw_with_rnd(b"m", CONTEXT, [3; 32]).unwrap();
+        assert_eq!(k1, k2);
+        assert!(verify(&k1, b"m", &pair.public()));
+      }
+
+      #[test]
+      fn context_separates_signatures() {
+        let pair = Pair::from_seed(&[8u8; 32]);
+        let sig = pair.sign_with_context(b"m", b"ctx-a");
+        assert!(verify_with_context(&sig, b"m", b"ctx-a", &pair.public()));
+        assert!(!verify_with_context(&sig, b"m", b"ctx-b", &pair.public()));
+        assert!(!verify(&sig, b"m", &pair.public()));
+        assert!(verify_bytes(
+          pair.public().as_ref(),
+          b"m",
+          b"ctx-a",
+          sig.as_ref()
+        ));
+      }
+
+      #[test]
+      fn generated_keys_are_not_degenerate() {
+        for i in 0..8u8 {
+          assert!(!Pair::from_seed(&[i; 32]).public().is_degenerate());
+        }
       }
 
       #[test]
@@ -472,6 +597,162 @@ macro_rules! pq_scheme_tests {
         let last = sig.0.len() - 1;
         sig.0[last / 2] ^= 1;
         assert!(!verify(&sig, b"m", &pair.public()));
+      }
+    }
+  };
+}
+
+/// Tests every ML-DSA parameter set gets.  `$rc` is the RustCrypto `ml-dsa` parameter type;
+/// `l`, `omega` and `c_tilde` (bytes) are the FIPS 204 parameters of the set.
+#[cfg(all(test, feature = "std"))]
+macro_rules! ml_dsa_tests {
+  ($rc:ty, l: $l:expr, omega: $omega:expr, c_tilde: $c_tilde:expr) => {
+    mod ml_dsa_tests {
+      use super::*;
+      use sha3::digest::{ExtendableOutput, Update, XofReader};
+
+      fn shake256(parts: &[&[u8]], out: &mut [u8]) {
+        let mut h = sha3::Shake256::default();
+        for p in parts {
+          h.update(p);
+        }
+        h.finalize_xof().read(out);
+      }
+
+      /// Pack 10-bit `t1` coefficients (FIPS 204 `SimpleBitPack`, little-endian).
+      fn pack_t1(coeffs: &[u16]) -> Vec<u8> {
+        coeffs
+          .chunks_exact(4)
+          .flat_map(|c| {
+            let bits = c
+              .iter()
+              .enumerate()
+              .fold(0u64, |acc, (j, v)| acc | (u64::from(*v) << (10 * j)));
+            bits.to_le_bytes()[..5].to_vec()
+          })
+          .collect()
+      }
+
+      fn key_with_t1(coeffs: &[u16]) -> Public {
+        let mut raw = [0u8; PUBLIC_KEY_SERIALIZED_SIZE];
+        raw[..RHO_SIZE].copy_from_slice(&[0xAB; RHO_SIZE]);
+        raw[RHO_SIZE..].copy_from_slice(&pack_t1(coeffs));
+        Public::from_raw(raw)
+      }
+
+      /// The forgery from the review (finding L3): `z = 0`, `h = 0`, so
+      /// `w1' = HighBits(-c * 2^d * t1)`, which is 0 when `t1` is degenerate.  The forger only
+      /// needs `c_tilde = H(mu || w1Encode(0))`.  Empty context (transaction signatures).
+      fn forge(public: &Public, message: &[u8]) -> Signature {
+        let mut tr = [0u8; 64];
+        shake256(&[public.as_ref()], &mut tr);
+        let mut mu = [0u8; 64];
+        shake256(&[&tr, &[0u8, 0u8], message], &mut mu);
+        let w1_zero = [0u8; K * 128];
+        let mut c_tilde = [0u8; $c_tilde];
+        shake256(&[&mu, &w1_zero], &mut c_tilde);
+        let mut sig = Vec::with_capacity(SIGNATURE_SERIALIZED_SIZE);
+        sig.extend_from_slice(&c_tilde);
+        // z = 0: each coefficient packs as gamma1 - 0 = 2^19 in 20 bits.
+        for _ in 0..($l * 256 / 4) {
+          sig.extend_from_slice(&[0, 0, 0x08, 0, 0x80, 0, 0, 0x08, 0, 0x80]);
+        }
+        // h = 0: omega + k zero bytes.
+        sig.resize(sig.len() + $omega + K, 0);
+        Signature::try_from(&sig[..]).expect("forged signature has the right length")
+      }
+
+      fn degenerate_families() -> Vec<(&'static str, Public)> {
+        let n = K * 256;
+        let all_1023 = vec![1023u16; n];
+        let mut mixed = vec![0u16; n];
+        let mut sparse = vec![0u16; n];
+        for i in 0..n {
+          // Deterministic "random" choice in {0, 1023}.
+          if sp_core::hashing::blake2_256(&(i as u32).to_le_bytes())[0] & 1 == 1 {
+            mixed[i] = 1023;
+          }
+        }
+        for i in 0..31 {
+          sparse[i * 7] = if i % 2 == 0 { 1 } else { 1022 };
+        }
+        vec![
+          ("t1 = 0", key_with_t1(&vec![0u16; n])),
+          ("t1 all 1023 (0xFF bytes)", key_with_t1(&all_1023)),
+          ("t1 random in {0, 1023}", key_with_t1(&mixed)),
+          ("31 coefficients in {1, 1022}", key_with_t1(&sparse)),
+        ]
+      }
+
+      /// Every degenerate family is forgeable without a secret, and `is_degenerate` flags it.
+      /// Verification itself doesn't call `is_degenerate`.
+      #[test]
+      fn degenerate_keys_are_forgeable_and_detected() {
+        for (name, public) in degenerate_families() {
+          assert!(public.is_degenerate(), "{name}: not detected");
+          let sig = forge(&public, b"forged");
+          assert!(
+            verify(&sig, b"forged", &public),
+            "{name}: forgery should verify"
+          );
+          assert!(
+            !verify(&sig, b"other", &public),
+            "{name}: forgery is message-bound"
+          );
+        }
+        // Control: the same construction fails against an honest key.
+        let honest = Pair::from_seed(&[7u8; 32]).public();
+        assert!(!honest.is_degenerate());
+        assert!(!verify(&forge(&honest, b"forged"), b"forged", &honest));
+      }
+
+      /// libcrux and RustCrypto `ml-dsa` must agree: same key from the same seed, same
+      /// deterministic signature (`rnd = 0^32`), and each verifies the other's signatures.
+      #[test]
+      fn matches_rustcrypto_ml_dsa() {
+        use ml_dsa::{EncodedVerifyingKey, ExpandedSigningKey, VerifyingKey};
+        for i in 0u8..8 {
+          let seed = [i.wrapping_mul(37).wrapping_add(1); 32];
+          let ours = Pair::from_seed(&seed);
+          let theirs = ExpandedSigningKey::<$rc>::from_seed(&seed.into());
+          let their_pk = theirs.verifying_key().encode();
+          assert_eq!(ours.public().as_ref(), their_pk.as_slice(), "public key");
+
+          let msg = [i; 100];
+          let our_sig = ours.sign_raw_with_rnd(&msg, CONTEXT, [0u8; 32]).unwrap();
+          let their_sig = theirs.sign_deterministic(&msg, CONTEXT).unwrap().encode();
+          assert_eq!(
+            our_sig.as_ref(),
+            their_sig.as_slice(),
+            "deterministic signature"
+          );
+
+          let vk = VerifyingKey::<$rc>::decode(
+            &EncodedVerifyingKey::<$rc>::try_from(&their_pk[..]).unwrap(),
+          );
+          // A hedged signature from RustCrypto: pure mode, `M' = 0 || 0 || M`, non-zero `rnd`.
+          let their_hedged = theirs
+            .sign_internal(&[&[0u8, 0u8], &msg], &[0x5a; 32].into())
+            .encode();
+          assert_ne!(their_hedged.as_slice(), their_sig.as_slice());
+          assert!(verify_bytes(
+            ours.public().as_ref(),
+            &msg,
+            CONTEXT,
+            their_hedged.as_slice()
+          ));
+          // Our hedged signature verifies with RustCrypto.
+          let our_hedged = ours.sign_raw(&msg);
+          let decoded = ml_dsa::Signature::<$rc>::try_from(our_hedged.as_ref()).unwrap();
+          assert!(vk.verify_with_context(&msg, CONTEXT, &decoded));
+          // A one-bit change is rejected by both.
+          let mut bad = our_sig;
+          bad.0[10] ^= 1;
+          assert!(!verify(&bad, &msg, &ours.public()));
+          assert!(ml_dsa::Signature::<$rc>::try_from(bad.as_ref())
+            .map(|s| !vk.verify_with_context(&msg, CONTEXT, &s))
+            .unwrap_or(true));
+        }
       }
     }
   };

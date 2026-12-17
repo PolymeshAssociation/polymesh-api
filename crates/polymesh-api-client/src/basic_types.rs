@@ -27,7 +27,9 @@ pub use sp_runtime::MultiSignature;
 /// Signature and public key types (classical and post-quantum), shared with the runtime.
 /// Experimental.
 #[cfg(feature = "experimental_pqc")]
-pub use polymesh_signatures::{MultiPublicKey, MultiSignature, PqScheme, PublicKeyLookup};
+pub use polymesh_signatures::{
+  MultiPublicKey, MultiSignature, PqScheme, PqSignature, PublicKeyLookup,
+};
 
 // Re-impl `OldWeight`
 #[derive(

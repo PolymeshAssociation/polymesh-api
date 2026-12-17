@@ -11,8 +11,9 @@ history.  For a summary of changes across all crates, see the
 
 ### Added
 
-- `experimental_pqc` feature: maps the `polymesh_signatures::MultiSignature`
-  and `MultiPublicKey` types in chain metadata to the client's types.
+- `experimental_pqc` feature: maps the `polymesh_signatures::MultiSignature`,
+  `MultiPublicKey` and `PqSignature` types in chain metadata to the client's
+  types.
   Experimental (proof of concept): the API and the on-chain
   formats may change in any release.
 

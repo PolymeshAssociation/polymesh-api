@@ -14,13 +14,14 @@ history.  For a summary of changes across all crates, see the
 - `experimental_pqc` feature.  Experimental (proof of concept): the API and the on-chain
   formats may change in any release.  With it enabled:
   - `MultiSignature` is `polymesh_signatures::MultiSignature`, which adds
-    post-quantum and threshold variants.  `MultiPublicKey`, `PqScheme` and
-    `PublicKeyLookup` are also exported.  Without it, `MultiSignature` is still
+    post-quantum and hybrid variants.  `MultiPublicKey`, `PqScheme`,
+    `PqSignature` and `PublicKeyLookup` are also exported.  Without it, `MultiSignature` is still
     `sp_runtime::MultiSignature`.
   - `signatures` (re-export of `polymesh-signatures`) and the `ml_dsa65`,
     `ml_dsa87` and `fn_dsa512` modules.
-  - `KeypairSigner` for the ML-DSA-65, ML-DSA-87, FN-DSA-512 and threshold key
-    pairs, and the `PqSigner` (ML-DSA-65) type alias.
+  - `KeypairSigner` for the ML-DSA-65, ML-DSA-87, FN-DSA-512 and hybrid key
+    pairs, `UpgradedHybridPair` (a hybrid key signing for an upgraded classical
+    account), and the `PqSigner` (ML-DSA-65) type alias.
 
 ### Changed
 

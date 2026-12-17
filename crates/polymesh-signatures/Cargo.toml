@@ -26,12 +26,17 @@ sp-io = { workspace = true, default-features = false, optional = true }
 # WASM builds run the same code.
 libcrux-ml-dsa = { version = "0.0.13", default-features = false, features = ["mldsa65", "mldsa87"] }
 
-# FN-DSA-512 (draft FIPS 206).  Verification is integer-only; key generation and signing
-# (clients) use a ChaCha20 stream seeded from the key seed.
+# FN-DSA-512 (draft FIPS 206).  Verification is integer-only.  Key generation uses a ChaCha20
+# stream seeded from the key seed (provisional, until FIPS 206 defines seed-based key generation).
 fn-dsa-comm = { version = "0.4", default-features = false }
 fn-dsa-vrfy = { version = "0.4", default-features = false }
 fn-dsa-kgen = { version = "0.4", default-features = false }
 rand_chacha = { version = "0.3", default-features = false }
+# Signing randomness: the OS RNG under `std` (hedged ML-DSA, randomized FN-DSA).
+rand_core = { version = "0.6", default-features = false }
+
+# Hybrid signatures (RFC 10073 Composite ML-DSA construction): SHA-512 pre-hash.
+sha2 = { version = "0.10", default-features = false }
 
 # FN-DSA signing uses hardware floating point on riscv64, which PolkaVM lacks: no signing there.
 [target.'cfg(not(target_env = "polkavm"))'.dependencies]
@@ -44,6 +49,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_env, values("polkav
 [dev-dependencies]
 # Differential tests against an independent ML-DSA implementation.
 ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
+# Builds the ML-DSA forgeries in the degenerate-key regression tests.
+sha3 = { version = "0.10", default-features = false }
 
 [features]
 default = ["std", "serde", "type_info"]
@@ -57,11 +64,17 @@ std = [
   "sp-core/std",
   "sp-runtime/std",
   "sp-io?/std",
+  "rand_core/getrandom",
+  "sha2/std",
   "full_crypto",
 ]
 
+# Deterministic signing functions (`sign_raw_with_rnd`, `HybridPair::sign_with_rnd`), for
+# known-answer tests only.  Production signing is hedged/randomized.
+kat = []
+
 # `sp_core::Pair::sign` for the post-quantum pairs (the inherent `Pair::sign_raw` is always
-# available), and `LeafSigner` for the classical pairs.
+# available), and `EcSigner` (hybrid EC half) for the classical pairs.
 full_crypto = ["sp-core/full_crypto"]
 
 # Derive `scale_info::TypeInfo` (needed by the runtime and by metadata codegen).

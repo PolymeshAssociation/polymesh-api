@@ -225,6 +225,11 @@ mod v14 {
             "polymesh_signatures::MultiPublicKey",
             quote!(#api_interface::MultiPublicKey),
           ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "polymesh_signatures::hybrid::PqSignature",
+            quote!(#api_interface::PqSignature),
+          ),
           ("sp_runtime::generic::era::Era", quote!(#api_interface::Era)),
           (
             "sp_arithmetic::per_things::Perbill",

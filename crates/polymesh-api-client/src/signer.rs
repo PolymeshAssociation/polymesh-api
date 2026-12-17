@@ -262,35 +262,73 @@ impl_pq_keypair_signer!(ml_dsa87, MlDsa87, "ML-DSA-87");
 #[cfg(feature = "experimental_pqc")]
 impl_pq_keypair_signer!(fn_dsa512, FnDsa512, "FN-DSA-512");
 
-/// A k-of-n threshold key with local member signers.  Experimental (proof of concept).
+/// A 2-of-2 hybrid key (one classical + one post-quantum key pair) signing for its native
+/// hybrid account (a marked id that commits to both keys).  Experimental (proof of concept).
 ///
-/// Signatures include the key set.  Build one with
-/// [`crate::signatures::ThresholdPair::new`]; it has no SURI form.
+/// Signatures include the hybrid key.  Build one with
+/// [`crate::signatures::HybridPair::new`]; it has no SURI form.
 #[cfg(feature = "experimental_pqc")]
-impl KeypairSigner for crate::signatures::ThresholdPair {
+impl KeypairSigner for crate::signatures::HybridPair {
   fn account(&self) -> AccountId {
     self.account_id().into()
   }
 
   fn sign(&self, message: &[u8]) -> MultiSignature {
-    crate::signatures::ThresholdPair::sign(self, message, true).into()
+    crate::signatures::HybridPair::sign(self, message, true).into()
   }
 
   fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
     Err(Error::CoreCryptoError(
-      "Threshold keys have no SURI form: use `ThresholdPair::new`".into(),
+      "Hybrid keys have no SURI form: use `HybridPair::new`".into(),
     ))
   }
 
   fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
     match sig {
-      MultiSignature::Threshold(sig) => Ok(sig.verify(
+      MultiSignature::Hybrid(sig) => Ok(sig.verify(message.as_ref(), &self.account_id(), ())),
+      _ => Err(Error::CoreCryptoError(
+        "Invalid signature type: expected a hybrid signature".into(),
+      )),
+    }
+  }
+}
+
+/// A hybrid key signing for an existing classical account upgraded in place: the account id
+/// is the classical id of the EC key, and the chain takes the hybrid key from its registry, so
+/// signatures leave it out.  Register the hybrid key on chain first; after that the chain
+/// rejects classical signatures for the account.  Experimental (proof of concept).
+#[cfg(feature = "experimental_pqc")]
+#[derive(Clone)]
+pub struct UpgradedHybridPair(pub crate::signatures::HybridPair);
+
+#[cfg(feature = "experimental_pqc")]
+impl KeypairSigner for UpgradedHybridPair {
+  fn account(&self) -> AccountId {
+    self.0.upgraded_account_id().into()
+  }
+
+  fn sign(&self, message: &[u8]) -> MultiSignature {
+    self
+      .0
+      .sign_for(&self.0.upgraded_account_id(), message, false)
+      .into()
+  }
+
+  fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
+    Err(Error::CoreCryptoError(
+      "Hybrid keys have no SURI form: use `HybridPair::new`".into(),
+    ))
+  }
+
+  fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
+    match sig {
+      MultiSignature::Hybrid(sig) => Ok(sig.verify(
         message.as_ref(),
-        &self.account_id(),
-        Some(crate::MultiPublicKey::from(self.key().clone())),
+        &self.0.upgraded_account_id(),
+        Some(crate::MultiPublicKey::from(self.0.key().clone())),
       )),
       _ => Err(Error::CoreCryptoError(
-        "Invalid signature type: expected a threshold signature".into(),
+        "Invalid signature type: expected a hybrid signature".into(),
       )),
     }
   }

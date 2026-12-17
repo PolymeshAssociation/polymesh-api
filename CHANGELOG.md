@@ -25,7 +25,8 @@ history.
 ### Unreleased
 
 - **Experimental post-quantum signatures.**  New `polymesh-signatures` crate
-  with ML-DSA-65, ML-DSA-87, FN-DSA-512 and k-of-n threshold signatures.  The
+  with ML-DSA-65, ML-DSA-87, FN-DSA-512 and 2-of-2 hybrid (classical +
+  post-quantum) signatures.  The
   client, codegen and tester support is behind the new `experimental_pqc`
   feature, which is off by default.  Without it, nothing changes and
   `polymesh-signatures` is not a dependency.

@@ -7,15 +7,19 @@
 //!   (`HASH_ID_RAW`) with an empty domain context.  Public key 897 bytes, signature 666 bytes
 //!   (the fixed-size padded format).
 //! - Keys are generated deterministically from the 32-byte seed (ChaCha20 seeded from it).
-//!   Signing is deterministic too: its randomness (the nonce and the sampler's) comes from
-//!   ChaCha20 seeded with a hash of the seed and the message, so each message gets a unique
-//!   nonce.
+//!   **Provisional:** this wrapper is ours; it is replaced by FIPS 206 seed-based key generation
+//!   as soon as a FIPS 206 draft defines it.
+//! - Signing is randomized, as the Falcon specification intends: a fresh salt and sampler
+//!   randomness for every signature, from the OS RNG under `std`.  Without an OS RNG it falls
+//!   back to randomness derived from the seed, context and message.
+//! - Transaction signatures use an empty domain context; hybrid halves use the RFC 10073-style
+//!   label.
 //! - Key derivation is hard-only (hash-based, like ed25519).
 //! - Signing is not available on PolkaVM (`target_env = "polkavm"`): `fn-dsa-sign` needs
 //!   hardware floating point there.  Key generation (fixed-point) and verification
 //!   (integer-only) are.
 
-use fn_dsa_comm::{DOMAIN_NONE, FN_DSA_LOGN_512, HASH_ID_RAW};
+use fn_dsa_comm::{DomainContext, FN_DSA_LOGN_512, HASH_ID_RAW};
 use fn_dsa_kgen::{KeyPairGenerator, KeyPairGenerator512};
 #[cfg(not(target_env = "polkavm"))]
 use fn_dsa_sign::{SigningKey, SigningKey512};
@@ -38,15 +42,42 @@ const _: () = assert!(PUBLIC_KEY_SERIALIZED_SIZE == 897 && SIGNATURE_SERIALIZED_
 #[derive(Clone)]
 struct SecretKey([u8; SECRET_KEY_SERIALIZED_SIZE]);
 
-/// No FN-DSA public key is known to be forgeable without its secret; malformed keys fail to
-/// decode and are rejected by verification.
-fn backend_is_degenerate(_public: &Public) -> bool {
-  false
+/// Domain context of single-key transaction signatures.
+pub const CONTEXT: &[u8] = b"";
+
+/// The 512 coefficients of an encoded public key: header byte `0x09`, then 14-bit values,
+/// most significant bit first.
+fn public_coefficients(public: &Public) -> [u16; 512] {
+  let mut out = [0u16; 512];
+  let mut acc = 0u32;
+  let mut bits = 0u32;
+  let mut i = 0usize;
+  for b in &public.0[1..] {
+    acc = (acc << 8) | u32::from(*b);
+    bits += 8;
+    if bits >= 14 {
+      bits -= 14;
+      if i < out.len() {
+        out[i] = ((acc >> bits) & 0x3fff) as u16;
+        i += 1;
+      }
+    }
+  }
+  out
 }
 
-fn backend_verify(public: &Public, message: &[u8], signature: &Signature) -> bool {
+/// A key with a constant `h` (all values equal, or all but the first zero, which covers a
+/// constant polynomial in either NTT or coefficient form).  Anyone can sign for such a key
+/// (review finding L3).  Not a complete test: no complete test exists, since any key whose
+/// secret is public is just as forgeable.
+fn backend_is_degenerate(public: &Public) -> bool {
+  let h = public_coefficients(public);
+  h.iter().all(|c| *c == h[0]) || h[1..].iter().all(|c| *c == 0)
+}
+
+fn backend_verify(public: &Public, message: &[u8], ctx: &[u8], signature: &Signature) -> bool {
   match VerifyingKey512::decode(&public.0) {
-    Some(vk) => vk.verify(&signature.0, &DOMAIN_NONE, &HASH_ID_RAW, message),
+    Some(vk) => vk.verify(&signature.0, &DomainContext(ctx), &HASH_ID_RAW, message),
     None => false,
   }
 }
@@ -61,16 +92,32 @@ fn backend_keygen(seed: &Seed) -> (SecretKey, Public) {
   (SecretKey(sk), Public::from_raw(pk))
 }
 
+/// Sign with the randomness stream `ChaCha20(rnd)`: randomized when `rnd` is fresh.
 #[cfg(not(target_env = "polkavm"))]
-fn backend_sign(secret: &SecretKey, seed: &Seed, message: &[u8]) -> Signature {
-  let mut sk = SigningKey512::decode(&secret.0).expect("encoded by `backend_keygen`");
-  let mut rng = ChaCha20Rng::from_seed(
-    (b"polymesh:fn-dsa-512:sign", seed, message).using_encoded(sp_core::hashing::blake2_256),
-  );
+fn backend_sign(
+  secret: &SecretKey,
+  message: &[u8],
+  ctx: &[u8],
+  rnd: [u8; 32],
+) -> Option<Signature> {
+  let mut sk = SigningKey512::decode(&secret.0)?;
+  let mut rng = ChaCha20Rng::from_seed(rnd);
   let mut sig = [0u8; SIGNATURE_SERIALIZED_SIZE];
-  sk.sign(&mut rng, &DOMAIN_NONE, &HASH_ID_RAW, message, &mut sig)
-    .expect("the signing key is valid");
-  Signature::from_raw(sig)
+  sk.sign(
+    &mut rng,
+    &DomainContext(ctx),
+    &HASH_ID_RAW,
+    message,
+    &mut sig,
+  )?;
+  Some(Signature::from_raw(sig))
+}
+
+/// Signing randomness without an OS RNG (derandomized fallback).
+#[cfg(not(target_env = "polkavm"))]
+#[allow(dead_code)]
+fn backend_fallback_rnd(seed: &Seed, ctx: &[u8], message: &[u8]) -> [u8; 32] {
+  (b"polymesh:fn-dsa-512:sign", seed, ctx, message).using_encoded(sp_core::hashing::blake2_256)
 }
 
 impl_pq_scheme!(
@@ -87,8 +134,8 @@ mod tests {
 
   pq_scheme_tests!();
 
-  /// Signatures from `fn-dsa`'s own (randomized) signer verify with our verifier, and ours
-  /// with `fn-dsa`'s verifier.
+  /// Signatures from `fn-dsa`'s own signer verify with our verifier, and ours with `fn-dsa`'s
+  /// verifier.
   #[test]
   fn interoperates_with_fn_dsa() {
     let pair = Pair::from_seed(&[5u8; 32]);
@@ -96,17 +143,18 @@ mod tests {
     let mut sig = [0u8; SIGNATURE_SERIALIZED_SIZE];
     sk.sign(
       &mut ChaCha20Rng::from_seed([1u8; 32]),
-      &DOMAIN_NONE,
+      &DomainContext(CONTEXT),
       &HASH_ID_RAW,
       b"msg",
       &mut sig,
     )
     .unwrap();
-    assert!(verify_bytes(pair.public().as_ref(), b"msg", &sig));
-    // The randomized signature differs from our deterministic one; both verify.
+    assert!(verify_bytes(pair.public().as_ref(), b"msg", CONTEXT, &sig));
     let ours = pair.sign_raw(b"msg");
     assert_ne!(ours.as_ref(), &sig[..]);
     assert!(verify(&ours, b"msg", &pair.public()));
+    let vk = VerifyingKey512::decode(pair.public().as_ref()).unwrap();
+    assert!(vk.verify(ours.as_ref(), &DomainContext(CONTEXT), &HASH_ID_RAW, b"msg"));
   }
 
   #[test]
@@ -116,5 +164,39 @@ mod tests {
     let mut bad = pair.public();
     bad.0[0] = 0x0a; // header for logn = 10
     assert!(!verify(&sig, b"m", &bad));
+  }
+
+  /// Encode 512 14-bit values as a public key (header `0x09`, MSB first).
+  fn encode_public(h: &[u16; 512]) -> Public {
+    let mut raw = [0u8; PUBLIC_KEY_SERIALIZED_SIZE];
+    raw[0] = 0x09;
+    let (mut acc, mut bits, mut o) = (0u32, 0u32, 1usize);
+    for v in h {
+      acc = (acc << 14) | u32::from(*v);
+      bits += 14;
+      while bits >= 8 {
+        bits -= 8;
+        raw[o] = (acc >> bits) as u8;
+        o += 1;
+      }
+    }
+    Public::from_raw(raw)
+  }
+
+  #[test]
+  fn constant_h_keys_are_detected() {
+    let pair = Pair::from_seed(&[5u8; 32]);
+    assert_eq!(
+      encode_public(&public_coefficients(&pair.public())),
+      pair.public()
+    );
+    assert!(!pair.public().is_degenerate());
+    for lambda in [5000u16, 7000, 9999, 12000] {
+      // Constant in NTT form (every slot lambda) and in coefficient form (lambda, 0, ..).
+      assert!(encode_public(&[lambda; 512]).is_degenerate());
+      let mut coeff = [0u16; 512];
+      coeff[0] = lambda;
+      assert!(encode_public(&coeff).is_degenerate());
+    }
   }
 }
