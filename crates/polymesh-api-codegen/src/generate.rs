@@ -215,6 +215,21 @@ mod v14 {
             "sp_runtime::MultiSignature",
             quote!(#api_interface::MultiSignature),
           ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "polymesh_signatures::MultiSignature",
+            quote!(#api_interface::MultiSignature),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "polymesh_signatures::MultiPublicKey",
+            quote!(#api_interface::MultiPublicKey),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "polymesh_signatures::hybrid::PqSignature",
+            quote!(#api_interface::PqSignature),
+          ),
           ("sp_runtime::generic::era::Era", quote!(#api_interface::Era)),
           (
             "sp_arithmetic::per_things::Perbill",

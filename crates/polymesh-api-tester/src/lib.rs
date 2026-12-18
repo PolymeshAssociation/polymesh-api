@@ -55,7 +55,10 @@ impl Signer for User {
     self.primary_key.set_nonce(nonce).await
   }
 
-  async fn sign(&self, msg: &[u8]) -> polymesh_api::client::Result<sp_runtime::MultiSignature> {
+  async fn sign(
+    &self,
+    msg: &[u8],
+  ) -> polymesh_api::client::Result<polymesh_api::client::MultiSignature> {
     Ok(self.primary_key.sign(msg).await?)
   }
 

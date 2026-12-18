@@ -13,6 +13,12 @@ pub mod rpc;
 pub mod block;
 pub use block::*;
 
+/// Signature types shared with the Polymesh runtime.  Experimental.
+#[cfg(feature = "experimental_pqc")]
+pub use polymesh_signatures as signatures;
+#[cfg(feature = "experimental_pqc")]
+pub use polymesh_signatures::{fn_dsa512, ml_dsa65, ml_dsa87};
+
 pub mod signer;
 pub use signer::*;
 

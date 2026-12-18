@@ -48,6 +48,11 @@ default = [ "std", "serde", "v12", "v13", "v14" ]
 serde = []
 type_info = []
 
+# Experimental: post-quantum (ML-DSA, FN-DSA) and threshold signature support.
+# Proof of concept: the API and on-chain formats may change in any release.
+# Maps the `polymesh_signatures` types in chain metadata to the client's types.
+experimental_pqc = []
+
 no_std = [
 	"scale-info/decode",
 	"frame-metadata/std",

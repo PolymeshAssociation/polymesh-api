@@ -9,6 +9,21 @@ history.  For a summary of changes across all crates, see the
 
 ## [Unreleased]
 
+### Added
+
+- `experimental_pqc` feature.  Experimental (proof of concept): the API and the on-chain
+  formats may change in any release.  With it enabled:
+  - `MultiSignature` is `polymesh_signatures::MultiSignature`, which adds
+    post-quantum and hybrid variants.  `MultiPublicKey`, `PqScheme`,
+    `PqSignature` and `PublicKeyLookup` are also exported.  Without it, `MultiSignature` is still
+    `sp_runtime::MultiSignature`.
+  - `signatures` (re-export of `polymesh-signatures`) and the `ml_dsa65`,
+    `ml_dsa87` and `fn_dsa512` modules.
+  - `KeypairSigner` for the ML-DSA-65, ML-DSA-87, FN-DSA-512 key pairs (native
+    accounts) and hybrid key pairs (the upgraded classical account of their EC
+    key), `UpgradedPqPair` (a single post-quantum key signing for an upgraded
+    classical account), and the `PqSigner` (ML-DSA-65) type alias.
+
 ### Changed
 
 - `Extra` always decodes the `CheckMetadataHash` mode, as used by Polymesh v8.

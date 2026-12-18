@@ -9,6 +9,15 @@ history.  For a summary of changes across all crates, see the
 
 ## [Unreleased]
 
+### Added
+
+- `experimental_pqc` feature.  Experimental (proof of concept): the API and the on-chain
+  formats may change in any release.  With it enabled:
+  - `AccountSigner::from_string_ml_dsa65`, `from_string_ml_dsa87` and
+    `from_string_fn_dsa512`.
+  - `PolymeshTester::pq_user`, which creates a user with an ML-DSA-65 primary
+    key.
+
 ### Changed
 
 - Polymesh v8 is the only supported chain version.  `polymesh_v7` was the

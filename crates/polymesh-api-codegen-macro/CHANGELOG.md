@@ -7,6 +7,14 @@ Changes made before this file was started are not recorded here; see the git
 history.  For a summary of changes across all crates, see the
 [workspace changelog](../../CHANGELOG.md).
 
+## [Unreleased]
+
+### Added
+
+- `experimental_pqc` feature, forwarded to `polymesh-api-codegen` and
+  `polymesh-api-client`.  Experimental (proof of concept): the API and the on-chain
+  formats may change in any release.
+
 ## [3.9.0]
 
 ### Removed

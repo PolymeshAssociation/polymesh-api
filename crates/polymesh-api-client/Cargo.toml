@@ -37,6 +37,9 @@ sp-runtime = { workspace = true, default-features = false, features = ["serde"] 
 sp-std = { workspace = true, default-features = false }
 sp-weights = { workspace = true, default-features = false, features = ["serde"] }
 
+# Signature types shared with the Polymesh runtime (incl. post-quantum).  Experimental.
+polymesh-signatures = { workspace = true, default-features = false, features = ["full_crypto", "serde"], optional = true }
+
 subxt-signer = { workspace = true, default-features = false, features = ["sr25519", "ecdsa"] }
 
 utoipa = { version = "5.4", optional = true, default-features = false, features = ["macros"] }
@@ -77,7 +80,15 @@ wasm = [
 
 type_info = [
   "scale-info",
+  "polymesh-signatures?/type_info",
   "primitive-types/scale-info"
+]
+
+# Experimental: post-quantum (ML-DSA, FN-DSA) and threshold signature support.
+# Proof of concept: the API and on-chain formats may change in any release.
+experimental_pqc = [
+  "dep:polymesh-signatures",
+  "sp-core/full_crypto",
 ]
 
 # Deprecated: serde support is always enabled.  Kept as a no-op for compatibility.
@@ -89,6 +100,7 @@ v14 = ["frame-metadata/v14"]
 
 std = [
   "codec/std",
+  "polymesh-signatures?/std",
   "uuid/std",
   "frame-metadata/std",
   "sp-core/std",
