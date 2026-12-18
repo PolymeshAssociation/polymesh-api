@@ -5,23 +5,38 @@
 //! (codec indices 0-3), plus one variant per post-quantum scheme (codec index 200+).
 //!
 //! Post-quantum schemes: ML-DSA-65 and ML-DSA-87 (FIPS 204), FN-DSA-512 (draft FIPS 206), and
-//! 2-of-2 [`hybrid`] keys (one classical plus one post-quantum key, both required).
+//! 2-of-2 [`hybrid`] keys (the account's classical key plus one post-quantum key, both
+//! required).
 //!
-//! # Account ids
+//! # Accounts
 //!
-//! Post-quantum and hybrid account ids carry [`PQ_MARKER`] in bytes 16..24 ([`pq_account_id`]).
-//! A classical signature is never accepted for a marked id: a classical ed25519/sr25519 account
-//! id *is* the public key, so without the marker anyone with a quantum computer could sign for
-//! a post-quantum account whose id happens to decode as a curve point (review finding H1).
+//! - A **native** post-quantum account's id is [`pq_account_id`]: a hash of the scheme and the
+//!   public key, with [`PQ_MARKER`] in bytes 16..24.  A classical signature is never accepted
+//!   for a marked id: a classical ed25519/sr25519 account id *is* the public key, so without
+//!   the marker anyone with a quantum computer could sign for a post-quantum account whose id
+//!   happens to decode as a curve point.
+//! - An **upgraded** classical account keeps its id and registers a post-quantum key: a single
+//!   PQ key, or a [`HybridKey`] whose classical half is the account's own key.  Once
+//!   registered, classical signatures for the account are rejected.  There are no native hybrid
+//!   accounts.
 //!
-//! # Key lookup and upgraded accounts
+//! # Key lookup
 //!
 //! A post-quantum signature may leave out the signer's public key (it is large: 1,952 bytes
 //! for ML-DSA-65).  The verifier then supplies the key through a [`PublicKeyLookup`]: the
-//! runtime from its on-chain key registry, a client from a chain query or its own records.
-//! The same registry upgrades a classical account in place to a hybrid key: once the account
-//! has a registered key, classical signatures for it are rejected.  The types themselves don't
-//! depend on any chain storage.
+//! runtime from its on-chain key registry, a client from a chain query or its own records.  An
+//! upgraded account's key always comes from the lookup.  The types themselves don't depend on
+//! any chain storage.
+//!
+//! # Signed message
+//!
+//! A post-quantum signature (single-key, or the PQ half of a hybrid) signs
+//! [`pq_signed_message`]: a domain string, the signer's account id, whether the signature
+//! includes its key, a hash of the key, then the payload.  So a signature is bound to one
+//! account and one key, and nobody can add or strip the included key (which would change the
+//! extrinsic hash and its length fee).  The FIPS 204/206 context is empty, which every
+//! signer (HSMs and KMSs included) supports.  The classical half of a hybrid signs the plain
+//! payload, so existing hardware wallets can produce it.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 extern crate alloc;
@@ -50,11 +65,148 @@ pub use hybrid::{
   PqSignature, PqSigner,
 };
 
+/// Domain string of single-key post-quantum signatures ([`pq_signed_message`]).
+pub const PQ_TX_DOMAIN: &[u8] = b"substrate:pq-tx:";
+
+/// Domain string of the post-quantum half of a hybrid signature ([`pq_signed_message`]).
+pub const HYBRID_TX_DOMAIN: &[u8] = b"substrate:hybrid-tx:";
+
+/// Domain string of the proof of possession that registers a post-quantum key for an
+/// existing classical account ([`upgrade_message`]).
+pub const UPGRADE_DOMAIN: &[u8] = b"substrate:pq-key-upgrade:";
+
+/// Domain string of post-quantum key generation from a seed ([`PqSeed`]).
+pub const PQ_SEED_DOMAIN: &[u8] = b"substrate:pq-seed:";
+
+/// The length of a post-quantum key pair's seed.
+pub const PQ_SEED_LEN: usize = 64;
+
+/// The seed of a post-quantum key pair: 64 bytes.
+///
+/// `sp_core`'s `Pair::from_phrase` fills the seed from the 64-byte BIP-39 seed ("big seed"),
+/// as long as the seed type has that length.  The classical key types take only its first 32
+/// bytes, which are therefore the ed25519, sr25519 and ECDSA secrets of the same phrase.  A
+/// post-quantum key generated from all 64 bytes ([`PqSeed::key_seed`]) stays secret when a
+/// classical key of the same phrase is broken.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct PqSeed(pub [u8; PQ_SEED_LEN]);
+
+impl PqSeed {
+  /// The 32-byte FIPS 204 / FIPS 206 key-generation seed of the scheme with crypto id `id`
+  /// (its 4-byte `sp_core::crypto::CryptoTypeId`):
+  /// `blake2_256(PQ_SEED_DOMAIN || id || seed)`.  Each scheme gets an independent key from one
+  /// seed.  The same derivation as the upstream `sp_core::pq::Seed::key_seed`.
+  pub fn key_seed(&self, id: [u8; 4]) -> [u8; 32] {
+    let mut data = Vec::with_capacity(PQ_SEED_DOMAIN.len() + 4 + PQ_SEED_LEN);
+    data.extend_from_slice(PQ_SEED_DOMAIN);
+    data.extend_from_slice(&id);
+    data.extend_from_slice(&self.0);
+    sp_core::hashing::blake2_256(&data)
+  }
+}
+
+impl Default for PqSeed {
+  fn default() -> Self {
+    Self([0u8; PQ_SEED_LEN])
+  }
+}
+
+impl From<[u8; PQ_SEED_LEN]> for PqSeed {
+  fn from(x: [u8; PQ_SEED_LEN]) -> Self {
+    Self(x)
+  }
+}
+
+impl AsRef<[u8]> for PqSeed {
+  fn as_ref(&self) -> &[u8] {
+    &self.0[..]
+  }
+}
+
+impl AsMut<[u8]> for PqSeed {
+  fn as_mut(&mut self) -> &mut [u8] {
+    &mut self.0[..]
+  }
+}
+
+impl core::fmt::Debug for PqSeed {
+  fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+    f.write_str("PqSeed(..)")
+  }
+}
+
+/// The hash a post-quantum signature commits to: `blake2_256(SCALE(MultiPublicKey))`, given the
+/// key's codec index `tag` and its SCALE encoding (for single keys, the raw key bytes).
+pub fn key_hash(tag: u8, encoded_key: &[u8]) -> [u8; 32] {
+  let mut data = Vec::with_capacity(1 + encoded_key.len());
+  data.push(tag);
+  data.extend_from_slice(encoded_key);
+  blake2_256(&data)
+}
+
+/// The message a post-quantum signature signs:
+///
+/// ```text
+/// domain || account_id (32) || key_included (1: 0 or 1) || key_hash (32) || payload
+/// ```
+///
+/// - `domain` is [`PQ_TX_DOMAIN`] (single-key signatures) or [`HYBRID_TX_DOMAIN`] (the PQ half
+///   of a hybrid), so one never verifies as the other.
+/// - The account id binds the signature to one account: an upgraded account's PQ key may also
+///   have a native account of its own.
+/// - `key_included` says whether the signature carries its public key, so nobody can strip
+///   the key from, or add it to, a signed transaction.
+/// - `key_hash` is [`key_hash`] of the signing key (for a hybrid, the whole [`HybridKey`], so
+///   the PQ half also commits to the classical key).
+/// - `payload` is what Substrate signs (call, extensions and implicit data, blake2-256 hashed
+///   when longer than 256 bytes), or an off-chain message.
+pub fn pq_signed_message(
+  domain: &[u8],
+  account: &AccountId32,
+  key_included: bool,
+  key_hash: &[u8; 32],
+  payload: &[u8],
+) -> Vec<u8> {
+  let mut m = Vec::with_capacity(domain.len() + 32 + 1 + 32 + payload.len());
+  m.extend_from_slice(domain);
+  m.extend_from_slice(account.as_ref());
+  m.push(key_included as u8);
+  m.extend_from_slice(key_hash);
+  m.extend_from_slice(payload);
+  m
+}
+
+/// The message of the proof of possession that registers `key` for the classical `account`
+/// (an in-place upgrade): `UPGRADE_DOMAIN || account_id || key_hash`.  Signed by the key's
+/// post-quantum half; the classical key's consent is the registering transaction itself.
+pub fn upgrade_message(account: &AccountId32, key: &MultiPublicKey) -> Vec<u8> {
+  let encoded = key.encode();
+  let mut m = Vec::with_capacity(UPGRADE_DOMAIN.len() + 64);
+  m.extend_from_slice(UPGRADE_DOMAIN);
+  m.extend_from_slice(account.as_ref());
+  m.extend_from_slice(&blake2_256(&encoded));
+  m
+}
+
+/// Signs payloads for an account with a post-quantum key (single-key or hybrid).
+pub trait TxSigner {
+  /// The key: what a native account id hashes, or what an upgraded account registers.
+  fn signing_key(&self) -> MultiPublicKey;
+
+  /// Sign `payload` for `account`.  `include_key` adds the public key to a single-key
+  /// signature (hybrid signatures never carry it: their key is always registered).
+  fn sign_for(&self, account: &AccountId32, payload: &[u8], include_key: bool) -> MultiSignature;
+
+  /// The proof of possession for registering [`Self::signing_key`] for the classical
+  /// `account` (see [`MultiPublicKey::verify_upgrade_proof`]).
+  fn upgrade_proof(&self, account: &AccountId32) -> PqSignature;
+}
+
 /// The post-quantum signature schemes.
 ///
 /// The value is the codec index of the scheme's variant in [`MultiSignature`] and
-/// [`MultiPublicKey`], and the scheme tag in [`pq_account_id`].  Index 250 (the removed k-of-n
-/// threshold type) stays reserved.
+/// [`MultiPublicKey`], and the scheme tag in [`pq_account_id`].
+/// Index 250 (the removed k-of-n threshold type) stays reserved.
 #[derive(
   Clone,
   Copy,
@@ -83,7 +235,8 @@ pub enum PqScheme {
   #[codec(index = 202)]
   FnDsa512 = 202,
   // 203 is reserved for SLH-DSA-SHA2-128s.
-  /// A 2-of-2 [`HybridKey`] (one classical and one post-quantum key).
+  /// A 2-of-2 [`HybridKey`] (the account's classical key and one post-quantum key).  Only for
+  /// upgraded classical accounts: no account id is derived from it.
   #[codec(index = 210)]
   Hybrid = 210,
 }
@@ -209,7 +362,7 @@ pub fn is_pq_account_id(account: &AccountId32) -> bool {
   bytes[PQ_MARKER_RANGE] == PQ_MARKER
 }
 
-/// The account id of a post-quantum (or hybrid) public key:
+/// The account id of a native post-quantum account:
 /// `h = blake2_256(PQ_ACCOUNT_ID_DOMAIN || scheme.tag() || public_key)`, then `h[16..24]` is
 /// replaced by [`PQ_MARKER`] and the top bit of `h[31]` is set.
 ///
@@ -257,18 +410,19 @@ fn blake2_256(data: &[u8]) -> [u8; 32] {
 /// an upgraded classical account.
 ///
 /// Implemented for:
-/// - `()`: no lookup (only signatures that include their key verify; no upgraded accounts);
+/// - `()`: no lookup (only native accounts' signatures that include their key verify);
 /// - `Option<MultiPublicKey>`: a key the caller already has;
 /// - closures `Fn(&AccountId32) -> Option<MultiPublicKey>`, e.g. a storage read.
 ///
 /// The lookup is called at most once per verification, and only when needed:
-/// - a post-quantum or hybrid signature without its key;
-/// - a hybrid signature for an unmarked (upgraded) account, whose key must come from here;
+/// - a post-quantum signature without its key, for a native (marked) account;
+/// - any post-quantum or hybrid signature for an unmarked (upgraded) account, whose key must
+///   come from here;
 /// - a classical signature for an unmarked account: if the account has a registered key, the
 ///   classical signature is rejected.
 ///
-/// A key from the lookup must still be the signer's (it hashes to the id, or, for an upgraded
-/// account, its EC key is the account's key).
+/// A key from the lookup must still be the signer's (a native account's key hashes to its id;
+/// a hybrid key's classical half is the upgraded account's own key).
 pub trait PublicKeyLookup {
   /// The public key for `account`, if known.
   fn lookup(self, account: &AccountId32) -> Option<MultiPublicKey>;
@@ -346,7 +500,7 @@ pub enum MultiSignature {
   /// public key.
   #[codec(index = 202)]
   FnDsa512(Box<fn_dsa512::SignatureWithKey>),
-  /// A 2-of-2 hybrid signature (classical + post-quantum), with or without the hybrid key.
+  /// A 2-of-2 hybrid signature (classical + post-quantum) for an upgraded account.
   #[codec(index = 210)]
   Hybrid(Box<HybridSignature>),
 }
@@ -389,7 +543,7 @@ impl MultiSignature {
       Self::MlDsa65(s) => s.public.is_none(),
       Self::MlDsa87(s) => s.public.is_none(),
       Self::FnDsa512(s) => s.public.is_none(),
-      Self::Hybrid(s) => s.key.is_none(),
+      Self::Hybrid(_) => true,
       _ => false,
     }
   }
@@ -400,7 +554,7 @@ impl MultiSignature {
       Self::MlDsa65(s) => s.public.map(MultiPublicKey::from),
       Self::MlDsa87(s) => s.public.map(MultiPublicKey::from),
       Self::FnDsa512(s) => s.public.map(MultiPublicKey::from),
-      Self::Hybrid(s) => s.key.clone().map(MultiPublicKey::from),
+      // A hybrid key is always registered, never included.
       _ => None,
     }
   }
@@ -524,7 +678,7 @@ pub enum MultiPublicKey {
   /// An FN-DSA-512 public key.
   #[codec(index = 202)]
   FnDsa512(Box<fn_dsa512::Public>),
-  /// A 2-of-2 hybrid key.
+  /// A 2-of-2 hybrid key (registered for an upgraded classical account).
   #[codec(index = 210)]
   Hybrid(Box<HybridKey>),
 }
@@ -553,6 +707,43 @@ impl MultiPublicKey {
       _ => false,
     }
   }
+
+  /// The post-quantum key: a single PQ key, or a hybrid key's PQ half.
+  pub fn pq_key(&self) -> Option<PqPublicKey> {
+    match self {
+      Self::MlDsa65(p) => Some(PqPublicKey::MlDsa65(p.clone())),
+      Self::MlDsa87(p) => Some(PqPublicKey::MlDsa87(p.clone())),
+      Self::FnDsa512(p) => Some(PqPublicKey::FnDsa512(p.clone())),
+      Self::Hybrid(k) => Some(k.pq.clone()),
+      _ => None,
+    }
+  }
+
+  /// Can this key be registered for `account` as an in-place upgrade?  A single PQ key always
+  /// can; a hybrid key only if its classical half is `account`'s own key.  Marked (native) ids
+  /// can't be upgraded.
+  pub fn can_upgrade(&self, account: &AccountId32) -> bool {
+    !is_pq_account_id(account)
+      && match self {
+        Self::MlDsa65(_) | Self::MlDsa87(_) | Self::FnDsa512(_) => true,
+        Self::Hybrid(k) => &k.ec.account_id() == account,
+        _ => false,
+      }
+  }
+
+  /// Check the proof of possession for registering this key for the classical `account`: a
+  /// signature by the key's post-quantum half over [`upgrade_message`].
+  pub fn verify_upgrade_proof<V: PqVerifier + ?Sized>(
+    &self,
+    account: &AccountId32,
+    proof: &PqSignature,
+    verifier: &V,
+  ) -> bool {
+    match self.pq_key() {
+      Some(pq) => pq.verify(proof, &upgrade_message(account, self), b"", verifier),
+      None => false,
+    }
+  }
 }
 
 impl IdentifyAccount for MultiPublicKey {
@@ -563,7 +754,8 @@ impl IdentifyAccount for MultiPublicKey {
       Self::MlDsa65(public) => ml_dsa65::account_id(&public),
       Self::MlDsa87(public) => ml_dsa87::account_id(&public),
       Self::FnDsa512(public) => fn_dsa512::account_id(&public),
-      Self::Hybrid(key) => key.account_id(),
+      // A hybrid key belongs to the account of its classical half.
+      Self::Hybrid(key) => key.ec.account_id(),
       classical => match sp_runtime::MultiSigner::try_from(classical) {
         Ok(signer) => signer.into_account(),
         Err(_) => unreachable!("all non-post-quantum variants are classical"),
@@ -778,12 +970,11 @@ mod tests {
   #[test]
   fn known_answers() {
     let alice = pq_alice();
-    let sig = MultiSignature::from(ml_dsa65::SignatureWithKey {
-      public: Some(alice.public()),
-      signature: alice
-        .sign_raw_with_rnd(b"kat", ml_dsa65::CONTEXT, [0; 32])
+    let sig = MultiSignature::from(
+      alice
+        .sign_for_with_rnd(&alice.account_id(), b"kat", true, [0; 32])
         .unwrap(),
-    });
+    );
     assert_eq!(
       [
         hex::encode(alice.account_id()),
@@ -791,8 +982,8 @@ mod tests {
       ],
       [
         // ML-DSA-65 //Alice: account id, blake2 of the encoded signature over "kat".
-        "170c0764e9b95b56f6b189cc97c2eec89fb320216d81be782bdf85b19e3307f9",
-        "1e52c70c535d8801638136a643fe67928cd98739860b5f73d96c81a078361061",
+        "7949313babfa867e341afd5c7976e5539fb320216d81be7864c4f8247b6923da",
+        "367c9cd3da34b580ba91d15f868a956313d6f16fe3dede06ad666c1dfd0d4913",
       ]
     );
   }
@@ -853,7 +1044,9 @@ mod tests {
     }
     assert_eq!(PqScheme::MlDsa87.tag(), SchemeId::MlDsa87.id());
     assert_eq!(PqScheme::FnDsa512.tag(), SchemeId::FnDsa512.id());
-    let sig = MultiSignature::from(ml_dsa87::Pair::from_seed(&[1; 32]).sign_with_key(b"m"));
+    let sig = MultiSignature::from(
+      ml_dsa87::Pair::from_seed(&PqSeed([1; PQ_SEED_LEN])).sign_with_key(b"m"),
+    );
     assert_eq!(sig.signature_schemes(), vec![SchemeId::MlDsa87]);
   }
 
@@ -867,36 +1060,58 @@ mod tests {
       alloc::sync::Arc::new(ml_dsa65::Pair::from_string("//Alice", None).unwrap()),
     );
     let sig = |raw: Vec<u8>| hex::encode(sp_core::hashing::blake2_256(&raw));
-    let md87_sig = ml_dsa87::SignatureWithKey {
-      public: Some(md87.public()),
-      signature: md87
-        .sign_raw_with_rnd(b"kat", ml_dsa87::CONTEXT, [0; 32])
-        .unwrap(),
-    };
-    let fn512_sig = fn_dsa512::SignatureWithKey {
-      public: Some(fn512.public()),
-      signature: fn512
-        .sign_raw_with_rnd(b"kat", fn_dsa512::CONTEXT, [0; 32])
-        .unwrap(),
-    };
+    let md87_sig = md87
+      .sign_for_with_rnd(&md87.account_id(), b"kat", true, [0; 32])
+      .unwrap();
+    let fn512_sig = fn512
+      .sign_for_with_rnd(&fn512.account_id(), b"kat", true, [0; 32])
+      .unwrap();
     let got = [
       hex::encode(md87.account_id()),
       sig(MultiSignature::from(md87_sig).encode()),
       hex::encode(fn512.account_id()),
       sig(MultiSignature::from(fn512_sig).encode()),
-      hex::encode(hybrid.account_id()),
+      hex::encode(hybrid.key().key_hash()),
+      sig(hybrid.sign_with_rnd(b"kat", [0; 32]).pq.encode()),
     ];
     assert_eq!(
       got,
       [
         // ML-DSA-87 //Alice: account id, blake2 of the encoded signature over "kat".
-        "4652c2e00976ee7d6abdaf7c190f84ef9fb320216d81be78d0884871adccc389",
-        "05806024067d2fc02162eb187fc993ee3145c54bde53c81c44539144f29ad7a9",
+        "ce6ecc1f1e1d034b571b1190da5b38f79fb320216d81be785540fd48b057d3ce",
+        "c8bc2f63579d979341f92254fa41c1ff8a6179be19c1be623bcb51af8c19f440",
         // FN-DSA-512 //Alice: same.
-        "32662defb2384bc3d87d00025faf8afc9fb320216d81be78c4cce08cb20555ea",
-        "a3c11071148691302d9e7aa92d689b65df77de50208f12708b308333ec84c777",
-        // Hybrid (sr25519 //Alice, ML-DSA-65 //Alice) account id.
-        "00be161be61187c1689f8959686045579fb320216d81be789edaadd9b2510ae6",
+        "c0d8a2855f2e4ec9dbe064e3eccc91c59fb320216d81be781873b203a652e2a2",
+        "9c26eeca255cae42b9474b359ef1709776aa1f49f4b58ca9e56dcb537c5e2af5",
+        // Hybrid (sr25519 //Alice, ML-DSA-65 //Alice): key hash, blake2 of the encoded PQ half
+        // over "kat".
+        "fa6613d089ef730f8cbce6f0168fb14196241de7634182b7a502903fc20fde8d",
+        "c751d3e4f23a5e6db00512ec6ca646310a16903c7c3dcf8d1b831e941f67129a",
+      ]
+    );
+  }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod upstream_vectors {
+  use sp_core::Pair as _;
+
+  /// The same keys as the upstream `sp_core::{ml_dsa65, ml_dsa87, fn_dsa512}` key pairs from
+  /// the same SURI (blake2-256 of the public keys); the upstream tests check the same values.
+  #[test]
+  fn keys_match_upstream_sp_core() {
+    let h = |b: &[u8]| hex::encode(sp_core::hashing::blake2_256(b));
+    let got = [
+      h(crate::ml_dsa65::Pair::from_string("//Alice", None).unwrap().public().as_ref()),
+      h(crate::ml_dsa87::Pair::from_string("//Alice", None).unwrap().public().as_ref()),
+      h(crate::fn_dsa512::Pair::from_string("//Alice", None).unwrap().public().as_ref()),
+    ];
+    assert_eq!(
+      got,
+      [
+        "7498498f55adf535b36d576657f6fd81736741be420034c9c12698ec13ae4d94",
+        "e32ee812da65422c60c9c8a067a89078b01416605220c15c1dfd65ab499b67cb",
+        "caee565bf2ec32de7b81cfb8556af23d42e7ab1bd94f0aaf99b0f2048344f335",
       ]
     );
   }

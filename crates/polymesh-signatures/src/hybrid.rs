@@ -1,41 +1,32 @@
 //! 2-of-2 hybrid signatures: one classical (EC) signature and one post-quantum signature, both
 //! required.
 //!
-//! Design: Polymesh `docs/plans/pqc-poc-review-plan.md` (decisions D1, D12, D22, D26).
+//! A hybrid key belongs to an **upgraded** classical account: its EC half is the account's own
+//! key, and the account registers the [`HybridKey`] on chain (proof of possession:
+//! [`crate::MultiPublicKey::verify_upgrade_proof`]).  The account keeps its id; once the key is
+//! registered, classical signatures for it are rejected.  There are no native hybrid accounts,
+//! and a hybrid signature never carries its key: the verifier always takes it from the
+//! [`PublicKeyLookup`].
 //!
 //! # Message
 //!
-//! Both halves sign the RFC 10073 (Composite ML-DSA) message representative:
-//!
 //! ```text
-//! M' = PREFIX || Label || len(ctx) || ctx || SHA-512(M)
-//! PQ half: PQ.Sign(sk, M', ctx = Label)
-//! EC half: EC.Sign(sk, M')
+//! EC half: EC.Sign(sk, payload)
+//! PQ half: PQ.Sign(sk, pq_signed_message(HYBRID_TX_DOMAIN, account, 0, key_hash(HybridKey), payload))
 //! ```
 //!
-//! - `PREFIX` is RFC 10073's `"CompositeAlgorithmSignatures2025"`.
-//! - `Label` names the algorithm pair ([`label`]).  RFC 10073 defines
-//!   `COMPSIG-MLDSA65-Ed25519-SHA512`; the other pairs use labels in the same format.
-//! - The application `ctx` is the signer's 32-byte account id, so a hybrid signature is bound to
-//!   one account.
-//! - The PQ half's context is the label, so it never verifies as a single-key transaction
-//!   signature (empty context).
-//!
-//! # Accounts
-//!
-//! - A **native** hybrid account id is [`crate::pq_account_id`]`(PqScheme::Hybrid,
-//!   SCALE(HybridKey))`: it carries the PQ marker, so no classical signature is accepted for it.
-//!   The signature may carry the [`HybridKey`] or leave it to the [`PublicKeyLookup`].
-//! - An **upgraded** classical account keeps its id.  Its [`HybridKey`] (the account's own EC key
-//!   plus a PQ key) must come from the [`PublicKeyLookup`] (the runtime's key registry); a key
-//!   carried in the signature must equal it.  Once registered, classical signatures for the
-//!   account are rejected (see [`crate::MultiSignature::verify_with`]).
+//! - The EC half signs the plain payload, exactly as a classical signature for the account
+//!   does, so existing hardware wallets can produce it.  It is bound to the account because the
+//!   account is the EC key's own.
+//! - The PQ half signs [`crate::pq_signed_message`]: the domain, the account id and a hash of
+//!   the whole hybrid key (so it also commits to the EC key).  Its domain keeps it from
+//!   verifying as a single-key signature, and the account id from verifying for the PQ key's
+//!   own native account.
 //!
 //! A hybrid key is meant to be owned by one party: shared control belongs in a multisig.
 
 use alloc::{boxed::Box, sync::Arc, vec::Vec};
 use codec::{Decode, DecodeWithMemTracking, Encode, MaxEncodedLen};
-use sha2::Digest;
 use sp_core::{crypto::AccountId32, ecdsa, ed25519, sr25519};
 use sp_runtime::traits::{IdentifyAccount, Verify};
 
@@ -45,13 +36,6 @@ use serde::{Deserialize, Serialize};
 use crate::{
   fn_dsa512, ml_dsa65, ml_dsa87, MultiPublicKey, PqScheme, PqVerifier, PublicKeyLookup, SchemeId,
 };
-
-/// RFC 10073 `Prefix`: the ASCII string `"CompositeAlgorithmSignatures2025"`.
-pub const PREFIX: &[u8; 32] = b"CompositeAlgorithmSignatures2025";
-
-/// Context string of the proof of possession that registers a post-quantum key for an
-/// existing classical account (in-place upgrade).  The signed message is the account id.
-pub const UPGRADE_POP_CONTEXT: &[u8] = b"substrate:pq-key-upgrade-pop";
 
 /// A classical public key (the EC half of a [`HybridKey`]).  Codec indices match
 /// [`MultiPublicKey`].
@@ -170,15 +154,6 @@ impl EcPublicKey {
     };
     sig.verify(message, &self.account_id())
   }
-
-  fn label_name(&self) -> &'static str {
-    match self {
-      Self::Ed25519(_) => "Ed25519",
-      Self::Sr25519(_) => "Sr25519",
-      Self::Ecdsa(_) => "ECDSA-secp256k1",
-      Self::Eth(_) => "ETH-secp256k1",
-    }
-  }
 }
 
 impl EcSignature {
@@ -239,14 +214,6 @@ impl PqPublicKey {
         signature.as_bytes(),
       )
   }
-
-  fn label_name(&self) -> &'static str {
-    match self {
-      Self::MlDsa65(_) => "MLDSA65",
-      Self::MlDsa87(_) => "MLDSA87",
-      Self::FnDsa512(_) => "FNDSA512",
-    }
-  }
 }
 
 impl PqSignature {
@@ -269,100 +236,52 @@ impl PqSignature {
   }
 }
 
-/// The label of an algorithm pair, in RFC 10073's format: `COMPSIG-<PQ>-<EC>-SHA512`.
-///
-/// `COMPSIG-MLDSA65-Ed25519-SHA512` is RFC 10073's own label.  The other pairs have no RFC
-/// label; theirs follow the same format.  Provisional (review-plan question Q16).
-pub fn label(ec: &EcPublicKey, pq: &PqPublicKey) -> &'static str {
-  macro_rules! labels {
-    ($($pq:literal),*) => {
-      match (pq.label_name(), ec.label_name()) {
-        $(
-          ($pq, "Ed25519") => concat!("COMPSIG-", $pq, "-Ed25519-SHA512"),
-          ($pq, "Sr25519") => concat!("COMPSIG-", $pq, "-Sr25519-SHA512"),
-          ($pq, "ECDSA-secp256k1") => concat!("COMPSIG-", $pq, "-ECDSA-secp256k1-SHA512"),
-          ($pq, "ETH-secp256k1") => concat!("COMPSIG-", $pq, "-ETH-secp256k1-SHA512"),
-        )*
-        _ => unreachable!("every algorithm pair has a label"),
-      }
-    };
-  }
-  labels!("MLDSA65", "MLDSA87", "FNDSA512")
-}
-
-/// RFC 10073's message representative:
-/// `PREFIX || label || len(ctx) || ctx || SHA-512(payload)` with `ctx = account`.
-pub fn message_representative(label: &str, account: &AccountId32, payload: &[u8]) -> Vec<u8> {
-  let ctx: &[u8] = account.as_ref();
-  let mut m = Vec::with_capacity(PREFIX.len() + label.len() + 1 + ctx.len() + 64);
-  m.extend_from_slice(PREFIX);
-  m.extend_from_slice(label.as_bytes());
-  m.push(ctx.len() as u8);
-  m.extend_from_slice(ctx);
-  m.extend_from_slice(&sha2::Sha512::digest(payload));
-  m
-}
-
-/// A hybrid key: one EC key and one PQ key.
+/// A hybrid key: the account's classical key and one post-quantum key.
 #[derive(
   Eq, PartialEq, Ord, PartialOrd, Clone, Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, Debug,
 )]
 #[cfg_attr(feature = "type_info", derive(scale_info::TypeInfo))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct HybridKey {
-  /// The classical key.
+  /// The classical key (the upgraded account's own key).
   pub ec: EcPublicKey,
   /// The post-quantum key.
   pub pq: PqPublicKey,
 }
 
 impl HybridKey {
-  /// The account id of a native hybrid account (marked; commits to both keys and schemes).
+  /// The account this key belongs to: the classical account of its EC key.
   pub fn account_id(&self) -> AccountId32 {
-    crate::pq_account_id(PqScheme::Hybrid, &self.encode())
+    self.ec.account_id()
   }
 
-  /// The pair's RFC 10073-style label.
-  pub fn label(&self) -> &'static str {
-    label(&self.ec, &self.pq)
+  /// The hash the PQ half commits to ([`crate::key_hash`] of the key as a
+  /// [`MultiPublicKey`]).
+  pub fn key_hash(&self) -> [u8; 32] {
+    crate::key_hash(PqScheme::Hybrid.tag(), &self.encode())
   }
 
-  /// Check the proof of possession of the PQ key for upgrading the classical `account` in
-  /// place: a PQ signature over the account id with context [`UPGRADE_POP_CONTEXT`].  The
-  /// classical key's consent is the registering transaction's own signature.
-  pub fn verify_upgrade_proof<V: PqVerifier + ?Sized>(
-    &self,
-    account: &AccountId32,
-    proof: &PqSignature,
-    verifier: &V,
-  ) -> bool {
-    self
-      .pq
-      .verify(proof, account.as_ref(), UPGRADE_POP_CONTEXT, verifier)
-  }
-
-  /// Is this the key of `signer`?  A native hybrid account: the key hashes to it.  An upgraded
-  /// classical account (unmarked id): the EC key is the account's own key.
-  pub fn is_key_of(&self, signer: &AccountId32) -> bool {
-    if crate::is_pq_account_id(signer) {
-      &self.account_id() == signer
-    } else {
-      &self.ec.account_id() == signer
-    }
+  /// The message the PQ half signs for `payload` by `account`.  An external PQ signer (an HSM
+  /// or KMS) signs this, with an empty context.
+  pub fn pq_message(&self, account: &AccountId32, payload: &[u8]) -> Vec<u8> {
+    crate::pq_signed_message(
+      crate::HYBRID_TX_DOMAIN,
+      account,
+      false,
+      &self.key_hash(),
+      payload,
+    )
   }
 }
 
-/// A hybrid signature, with or without the [`HybridKey`].
+/// A hybrid signature: both halves, for an account whose [`HybridKey`] is registered.
 #[derive(Eq, PartialEq, Clone, Encode, Decode, DecodeWithMemTracking, MaxEncodedLen, Debug)]
 #[cfg_attr(feature = "type_info", derive(scale_info::TypeInfo))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct HybridSignature {
-  /// The key, if included.  Only native hybrid accounts may rely on it: an upgraded account's
-  /// key always comes from the lookup.
-  pub key: Option<HybridKey>,
-  /// The classical half.
+  /// The classical half, over the plain payload.
   pub ec: EcSignature,
-  /// The post-quantum half.
+  /// The post-quantum half, over [`HybridKey::pq_message`].
   pub pq: PqSignature,
 }
 
@@ -374,8 +293,9 @@ impl HybridSignature {
 
   /// Like [`Self::verify`], with a chosen PQ verifier.
   ///
-  /// Checks, in order: the key (see the module docs on where it may come from) is `signer`'s,
-  /// the signature schemes match the key's, and both halves verify over the RFC 10073 message.
+  /// Checks, in order: `signer` is an unmarked (classical) id, its registered key is a hybrid
+  /// key whose EC half is `signer`'s key, the signature schemes match the key's, the EC half
+  /// verifies over `payload`, and the PQ half over [`HybridKey::pq_message`].
   pub fn verify_with<L: PublicKeyLookup, V: PqVerifier + ?Sized>(
     &self,
     payload: &[u8],
@@ -383,40 +303,20 @@ impl HybridSignature {
     keys: L,
     verifier: &V,
   ) -> bool {
-    let looked_up: Box<HybridKey>;
-    let key: &HybridKey = if crate::is_pq_account_id(signer) {
-      match &self.key {
-        Some(key) => key,
-        None => match keys.lookup(signer) {
-          Some(MultiPublicKey::Hybrid(key)) => {
-            looked_up = key;
-            &looked_up
-          }
-          _ => return false,
-        },
-      }
-    } else {
-      // An upgraded classical account: only the registered key counts.
-      match keys.lookup(signer) {
-        Some(MultiPublicKey::Hybrid(key)) => {
-          if self.key.as_ref().is_some_and(|k| k != &*key) {
-            return false;
-          }
-          looked_up = key;
-          &looked_up
-        }
-        _ => return false,
-      }
-    };
-    if !key.is_key_of(signer)
-      || key.ec.scheme() != self.ec.scheme()
-      || key.pq.scheme() != self.pq.scheme()
-    {
+    if crate::is_pq_account_id(signer) {
       return false;
     }
-    let label = key.label();
-    let m = message_representative(label, signer, payload);
-    key.ec.verify(&self.ec, &m) && key.pq.verify(&self.pq, &m, label.as_bytes(), verifier)
+    let Some(MultiPublicKey::Hybrid(key)) = keys.lookup(signer) else {
+      return false;
+    };
+    &key.account_id() == signer
+      && key.ec.scheme() == self.ec.scheme()
+      && key.pq.scheme() == self.pq.scheme()
+      // The cheap classical half first.
+      && key.ec.verify(&self.ec, payload)
+      && key
+        .pq
+        .verify(&self.pq, &key.pq_message(signer, payload), b"", verifier)
   }
 
   /// The signature checks verifying this signature runs (EC, then PQ).  Used to weigh it.
@@ -486,7 +386,10 @@ mod ec_signers {
   }
 }
 
-/// A hybrid key pair: local EC and PQ signers.
+/// A hybrid key pair with local EC and PQ signers, for the classical account of its EC key.
+///
+/// A hardware wallet holding the EC key signs the plain payload itself; combine its signature
+/// with a PQ signature over [`HybridKey::pq_message`] into a [`HybridSignature`].
 #[derive(Clone)]
 pub struct HybridPair {
   ec: Arc<dyn EcSigner + Send + Sync>,
@@ -509,61 +412,64 @@ impl HybridPair {
     &self.key
   }
 
-  /// The native (marked) hybrid account id of this key.
+  /// The account: the classical account of the EC key.
   pub fn account_id(&self) -> AccountId32 {
     self.key.account_id()
   }
 
-  /// The classical account id of the EC key: the account an in-place upgrade attaches this
-  /// hybrid key to.
-  pub fn upgraded_account_id(&self) -> AccountId32 {
-    self.key.ec.account_id()
-  }
-
-  /// The proof of possession of the PQ key for upgrading [`Self::upgraded_account_id`] in place
-  /// (see [`HybridKey::verify_upgrade_proof`]).
+  /// The proof of possession for registering this key for [`Self::account_id`].
   pub fn upgrade_proof(&self) -> PqSignature {
-    let account = self.upgraded_account_id();
-    self.pq.pq_sign(account.as_ref(), UPGRADE_POP_CONTEXT)
+    let m = crate::upgrade_message(&self.account_id(), &self.key.clone().into());
+    self.pq.pq_sign(&m, b"")
   }
 
-  /// Sign `payload` for `account` (the native id, or the upgraded classical id).
-  pub fn sign_for(
-    &self,
-    account: &AccountId32,
-    payload: &[u8],
-    include_key: bool,
-  ) -> HybridSignature {
-    let label = self.key.label();
-    let m = message_representative(label, account, payload);
+  /// Sign `payload`.
+  pub fn sign(&self, payload: &[u8]) -> HybridSignature {
+    let account = self.account_id();
     HybridSignature {
-      key: include_key.then(|| self.key.clone()),
-      ec: self.ec.ec_sign(&m),
-      pq: self.pq.pq_sign(&m, label.as_bytes()),
+      ec: self.ec.ec_sign(payload),
+      pq: self
+        .pq
+        .pq_sign(&self.key.pq_message(&account, payload), b""),
     }
   }
 
-  /// Sign `payload` for the native hybrid account.
-  pub fn sign(&self, payload: &[u8], include_key: bool) -> HybridSignature {
-    self.sign_for(&self.account_id(), payload, include_key)
-  }
-
-  /// [`Self::sign_for`] with fixed PQ randomness (known-answer tests only).
+  /// [`Self::sign`] with fixed PQ randomness (known-answer tests only).
   #[cfg(any(test, feature = "kat"))]
-  pub fn sign_with_rnd(
+  pub fn sign_with_rnd(&self, payload: &[u8], rnd: [u8; 32]) -> HybridSignature {
+    let account = self.account_id();
+    HybridSignature {
+      ec: self.ec.ec_sign(payload),
+      pq: self
+        .pq
+        .pq_sign_with_rnd(&self.key.pq_message(&account, payload), b"", rnd),
+    }
+  }
+}
+
+impl crate::TxSigner for HybridPair {
+  fn signing_key(&self) -> MultiPublicKey {
+    self.key.clone().into()
+  }
+
+  /// Signs for the EC key's account; any other `account` gets a signature that won't verify.
+  /// A hybrid signature never carries its key, so `include_key` is ignored.
+  fn sign_for(
     &self,
     account: &AccountId32,
     payload: &[u8],
-    include_key: bool,
-    rnd: [u8; 32],
-  ) -> HybridSignature {
-    let label = self.key.label();
-    let m = message_representative(label, account, payload);
+    _include_key: bool,
+  ) -> crate::MultiSignature {
     HybridSignature {
-      key: include_key.then(|| self.key.clone()),
-      ec: self.ec.ec_sign(&m),
-      pq: self.pq.pq_sign_with_rnd(&m, label.as_bytes(), rnd),
+      ec: self.ec.ec_sign(payload),
+      pq: self.pq.pq_sign(&self.key.pq_message(account, payload), b""),
     }
+    .into()
+  }
+
+  fn upgrade_proof(&self, account: &AccountId32) -> PqSignature {
+    let m = crate::upgrade_message(account, &self.key.clone().into());
+    self.pq.pq_sign(&m, b"")
   }
 }
 
@@ -585,36 +491,24 @@ mod tests {
   use crate::MultiSignature;
   use sp_core::Pair;
 
+  fn pq() -> ml_dsa65::Pair {
+    ml_dsa65::Pair::from_string("//Alice", None).unwrap()
+  }
+
   fn pair(ec: Arc<dyn EcSigner + Send + Sync>) -> HybridPair {
-    HybridPair::new(
-      ec,
-      Arc::new(ml_dsa65::Pair::from_string("//Alice", None).unwrap()),
-    )
+    HybridPair::new(ec, Arc::new(pq()))
   }
 
   fn sr() -> Arc<dyn EcSigner + Send + Sync> {
     Arc::new(sr25519::Pair::from_string("//Alice", None).unwrap())
   }
 
-  #[test]
-  fn rfc_10073_prefix_and_label() {
-    assert_eq!(
-      hex::encode(PREFIX),
-      "436f6d706f73697465416c676f726974686d5369676e61747572657332303235"
-    );
-    let ed = Arc::new(ed25519::Pair::from_string("//Alice", None).unwrap());
-    assert_eq!(pair(ed).key().label(), "COMPSIG-MLDSA65-Ed25519-SHA512");
-    assert_eq!(pair(sr()).key().label(), "COMPSIG-MLDSA65-Sr25519-SHA512");
-    let m = message_representative("L", &AccountId32::new([7; 32]), b"payload");
-    assert_eq!(&m[..32], PREFIX);
-    assert_eq!(&m[32..33], b"L");
-    assert_eq!(m[33], 32);
-    assert_eq!(&m[34..66], &[7u8; 32]);
-    assert_eq!(&m[66..], &sha2::Sha512::digest(b"payload")[..]);
+  fn registered(p: &HybridPair) -> Option<MultiPublicKey> {
+    Some(p.key().clone().into())
   }
 
   #[test]
-  fn native_hybrid_roundtrip_all_ec_schemes() {
+  fn roundtrip_all_ec_schemes() {
     let ecs: Vec<Arc<dyn EcSigner + Send + Sync>> = vec![
       Arc::new(ed25519::Pair::from_string("//Alice", None).unwrap()),
       sr(),
@@ -624,93 +518,112 @@ mod tests {
     for ec in ecs {
       let p = pair(ec);
       let who = p.account_id();
-      assert!(crate::is_pq_account_id(&who));
-      let sig = p.sign(b"msg", true);
-      assert!(sig.verify(b"msg", &who, ()), "{}", p.key().label());
-      assert!(!sig.verify(b"other", &who, ()));
-      // Without the key: needs the lookup.
-      let bare = p.sign(b"msg", false);
-      assert!(!bare.verify(b"msg", &who, ()));
-      assert!(bare.verify(b"msg", &who, Some(MultiPublicKey::from(p.key().clone()))));
+      assert!(!crate::is_pq_account_id(&who));
+      let sig = p.sign(b"msg");
+      // The key always comes from the registry.
+      assert!(!sig.verify(b"msg", &who, ()));
+      assert!(sig.verify(b"msg", &who, registered(&p)));
+      assert!(!sig.verify(b"other", &who, registered(&p)));
       let ms = MultiSignature::from(sig);
       assert_eq!(ms.encode()[0], 210);
-      assert!(ms.verify(b"msg", &who, ()));
+      assert!(ms.needs_public_key());
+      assert!(ms.verify(b"msg", &who, registered(&p)));
     }
+  }
+
+  /// The EC half is an ordinary classical signature over the payload (what a hardware wallet
+  /// produces), and it alone is rejected once the hybrid key is registered.
+  #[test]
+  fn ec_half_is_a_plain_classical_signature() {
+    let alice = sr25519::Pair::from_string("//Alice", None).unwrap();
+    let p = pair(Arc::new(alice.clone()));
+    let who = p.account_id();
+    let sig = p.sign(b"msg");
+    let EcSignature::Sr25519(ec) = &sig.ec else {
+      panic!()
+    };
+    assert!(sr25519::Pair::verify(ec, b"msg", &alice.public()));
+    // Built from an external EC signature.
+    let assembled = HybridSignature {
+      ec: EcSignature::Sr25519(alice.sign(b"msg")),
+      pq: sig.pq.clone(),
+    };
+    assert!(assembled.verify(b"msg", &who, registered(&p)));
+    // The EC half alone: valid before the upgrade, rejected after.
+    let classical = MultiSignature::Sr25519(*ec);
+    assert!(classical.verify(b"msg", &who, ()));
+    assert!(!classical.verify(b"msg", &who, registered(&p)));
   }
 
   #[test]
   fn both_halves_are_required() {
     let p = pair(sr());
     let who = p.account_id();
-    let good = p.sign(b"msg", true);
-    // Swap in an EC half over another message.
+    let good = p.sign(b"msg");
     let mut bad_ec = good.clone();
-    bad_ec.ec = p.sign(b"other", true).ec;
-    assert!(!bad_ec.verify(b"msg", &who, ()));
-    // Swap in a PQ half over another message.
+    bad_ec.ec = p.sign(b"other").ec;
+    assert!(!bad_ec.verify(b"msg", &who, registered(&p)));
     let mut bad_pq = good.clone();
-    bad_pq.pq = p.sign(b"other", true).pq;
-    assert!(!bad_pq.verify(b"msg", &who, ()));
+    bad_pq.pq = p.sign(b"other").pq;
+    assert!(!bad_pq.verify(b"msg", &who, registered(&p)));
   }
 
-  /// The PQ half can't be replayed as a single-key PQ signature (different context), and the
-  /// signature is bound to the account in `ctx`.
+  /// The PQ half is bound to the hybrid domain, the account and the whole hybrid key: it
+  /// doesn't verify as a single-key signature (native or upgraded), nor with another EC key.
   #[test]
-  fn halves_are_domain_separated() {
-    let pq = ml_dsa65::Pair::from_string("//Alice", None).unwrap();
+  fn pq_half_is_bound() {
     let p = pair(sr());
-    let sig = p.sign(b"msg", true);
+    let who = p.account_id();
+    let sig = p.sign(b"msg");
     let PqSignature::MlDsa65(pq_sig) = &sig.pq else {
       panic!()
     };
-    let m = message_representative(p.key().label(), &p.account_id(), b"msg");
-    assert!(!ml_dsa65::verify(pq_sig, &m, &pq.public()));
-    let single = MultiSignature::from(ml_dsa65::SignatureWithKey {
-      public: Some(pq.public()),
-      signature: **pq_sig,
-    });
-    assert!(!single.verify(&m, &pq.account_id(), ()));
-    // Signed for one account, it fails for another.
-    let other = AccountId32::new([9; 32]);
-    let for_other = p.sign_for(&other, b"msg", true);
-    assert!(!for_other.verify(b"msg", &p.account_id(), ()));
+    let single = |public| {
+      MultiSignature::from(ml_dsa65::SignatureWithKey {
+        public,
+        signature: **pq_sig,
+      })
+    };
+    let pq_key = MultiPublicKey::from(pq().public());
+    assert!(!single(Some(pq().public())).verify(b"msg", &pq().account_id(), ()));
+    assert!(!single(None).verify(b"msg", &who, Some(pq_key)));
+    // Same PQ key, another EC key registered for another account.
+    let bob = pair(Arc::new(sr25519::Pair::from_string("//Bob", None).unwrap()));
+    let moved = HybridSignature {
+      ec: bob.sign(b"msg").ec,
+      pq: sig.pq.clone(),
+    };
+    assert!(!moved.verify(b"msg", &bob.account_id(), registered(&bob)));
   }
 
   #[test]
-  fn upgraded_account_needs_the_registered_key() {
+  fn wrong_registered_key_or_marked_id_fails() {
     let p = pair(sr());
-    let classical = p.upgraded_account_id();
-    assert!(!crate::is_pq_account_id(&classical));
-    let registered = MultiPublicKey::from(p.key().clone());
-    let sig = p.sign_for(&classical, b"msg", false);
-    // No registry entry: rejected.
-    assert!(!sig.verify(b"msg", &classical, ()));
-    assert!(sig.verify(b"msg", &classical, Some(registered.clone())));
-    // A key in the signature doesn't replace the registry ...
-    let with_key = p.sign_for(&classical, b"msg", true);
-    assert!(!with_key.verify(b"msg", &classical, ()));
-    assert!(with_key.verify(b"msg", &classical, Some(registered.clone())));
-    // ... and must equal the registered key.
-    let other_pq = HybridPair::new(
+    let who = p.account_id();
+    let sig = p.sign(b"msg");
+    let other = HybridPair::new(
       sr(),
       Arc::new(ml_dsa65::Pair::from_string("//Bob", None).unwrap()),
     );
-    let attacker = other_pq.sign_for(&classical, b"msg", true);
-    assert!(!attacker.verify(b"msg", &classical, Some(registered)));
+    assert!(!sig.verify(b"msg", &who, registered(&other)));
+    assert!(!sig.verify(b"msg", &who, Some(pq().public().into())));
+    assert!(!sig.verify(b"msg", &pq().account_id(), registered(&p)));
   }
 
   #[test]
   fn upgrade_proof() {
     let p = pair(sr());
-    let classical = p.upgraded_account_id();
+    let who = p.account_id();
+    let key = MultiPublicKey::from(p.key().clone());
     let proof = p.upgrade_proof();
     let v = &crate::DefaultPqVerifier;
-    assert!(p.key().verify_upgrade_proof(&classical, &proof, v));
-    assert!(!p
-      .key()
-      .verify_upgrade_proof(&AccountId32::new([1; 32]), &proof, v));
-    // A hybrid half or a transaction signature is not a proof.
-    let sig = p.sign_for(&classical, classical.as_ref(), false);
-    assert!(!p.key().verify_upgrade_proof(&classical, &sig.pq, v));
+    assert!(key.can_upgrade(&who));
+    assert!(key.verify_upgrade_proof(&who, &proof, v));
+    assert!(!key.verify_upgrade_proof(&AccountId32::new([1; 32]), &proof, v));
+    assert!(!key.can_upgrade(&AccountId32::new([1; 32])));
+    // A transaction signature's PQ half is not a proof, and a single-key proof by the same
+    // PQ key is for a different key.
+    assert!(!key.verify_upgrade_proof(&who, &p.sign(&who.encode()).pq, v));
+    assert!(!key.verify_upgrade_proof(&who, &pq().upgrade_proof(&who), v));
   }
 }

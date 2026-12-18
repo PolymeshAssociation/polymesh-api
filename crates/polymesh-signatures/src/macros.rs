@@ -85,7 +85,9 @@ macro_rules! impl_ml_dsa_backend {
     /// Number of `t1` polynomials.
     const K: usize = $k;
 
-    /// FIPS 204 context string of single-key transaction signatures (pure mode).
+    /// FIPS 204 context string of every signature this crate makes (pure mode): empty, which
+    /// every signer supports.  Domain separation is in the signed message
+    /// ([`crate::pq_signed_message`]).
     pub const CONTEXT: &[u8] = b"";
 
     /// The expanded signing key.
@@ -131,9 +133,9 @@ macro_rules! impl_ml_dsa_backend {
       $backend::verify(&vk, message, ctx, &sig).is_ok()
     }
 
-    /// FIPS 204 `ML-DSA.KeyGen_internal(ξ)` with `ξ = seed`.
-    fn backend_keygen(seed: &Seed) -> (SecretKey, Public) {
-      let kp = $backend::generate_key_pair(*seed);
+    /// FIPS 204 `ML-DSA.KeyGen_internal(ξ)`.
+    fn backend_keygen(xi: &[u8; 32]) -> (SecretKey, Public) {
+      let kp = $backend::generate_key_pair(*xi);
       (
         SecretKey(kp.signing_key),
         Public::from_raw(*kp.verification_key.as_ref()),
@@ -156,7 +158,7 @@ macro_rules! impl_ml_dsa_backend {
 
     /// Signing randomness without an OS RNG: FIPS 204's deterministic variant (`rnd = 0^32`).
     #[allow(dead_code)]
-    fn backend_fallback_rnd(_seed: &Seed, _ctx: &[u8], _message: &[u8]) -> [u8; 32] {
+    fn backend_fallback_rnd(_xi: &[u8; 32], _ctx: &[u8], _message: &[u8]) -> [u8; 32] {
       [0u8; 32]
     }
   };
@@ -171,10 +173,11 @@ macro_rules! impl_ml_dsa_backend {
 ///   (must never panic);
 /// - `fn backend_is_degenerate(public: &Public) -> bool` (key generation and key import only,
 ///   never verification);
-/// - `struct SecretKey` (`Clone`), `fn backend_keygen(seed: &Seed) -> (SecretKey, Public)`,
+/// - `struct SecretKey` (`Clone`), `fn backend_keygen(xi: &[u8; 32]) -> (SecretKey, Public)`
+///   (`xi` is the 32-byte key-generation seed, [`crate::PqSeed::key_seed`]),
 ///   `fn backend_sign(secret: &SecretKey, message: &[u8], ctx: &[u8], rnd: [u8; 32]) -> Option<Signature>`
-///   and `fn backend_fallback_rnd(seed: &Seed, ctx: &[u8], message: &[u8]) -> [u8; 32]` (signing
-///   randomness when there is no OS RNG).
+///   and `fn backend_fallback_rnd(xi: &[u8; 32], ctx: &[u8], message: &[u8]) -> [u8; 32]`
+///   (signing randomness when there is no OS RNG).
 ///
 /// The optional `sign_cfg` predicate limits the signing items (`Pair::sign_raw` and the methods
 /// using it) to the targets where `backend_sign` exists.
@@ -208,8 +211,8 @@ macro_rules! impl_pq_scheme {
     /// The scheme of this module.
     pub const SCHEME: SchemeId = SchemeId::$variant;
 
-    /// The 32-byte seed the key pair is generated from.
-    pub type Seed = [u8; 32];
+    /// The 64-byte seed the key pair is generated from (see [`crate::PqSeed`]).
+    pub type Seed = crate::PqSeed;
 
     crypto_bytes!(
       #[doc = concat!("A ", $name, " public key.")]
@@ -271,8 +274,10 @@ macro_rules! impl_pq_scheme {
 
       /// Like [`Self::verify`], with a chosen verifier.
       ///
-      /// Checks, in order: the key (inline, else from `keys`) is a key of this scheme, it hashes
-      /// to `signer`, and the signature verifies (transaction context [`CONTEXT`]).
+      /// Finds the key: for a native (marked) account, the included key or else the lookup's,
+      /// which must hash to `signer`; for an upgraded classical account, the lookup's (an
+      /// included key must equal it).  Then verifies the signature over
+      /// [`crate::pq_signed_message`].
       pub fn verify_with<L: PublicKeyLookup, V: PqVerifier + ?Sized>(
         &self,
         message: &[u8],
@@ -281,19 +286,49 @@ macro_rules! impl_pq_scheme {
         verifier: &V,
       ) -> bool {
         let looked_up: Box<Public>;
-        let public = match &self.public {
-          Some(public) => public,
-          None => match keys.lookup(signer) {
+        let public = if crate::is_pq_account_id(signer) {
+          let public = match &self.public {
+            Some(public) => public,
+            None => match keys.lookup(signer) {
+              Some(MultiPublicKey::$variant(public)) => {
+                looked_up = public;
+                &*looked_up
+              }
+              _ => return false,
+            },
+          };
+          if &account_id(public) != signer {
+            return false;
+          }
+          public
+        } else {
+          // An upgraded classical account: only its registered key counts.
+          match keys.lookup(signer) {
             Some(MultiPublicKey::$variant(public)) => {
+              if self.public.is_some_and(|p| p != *public) {
+                return false;
+              }
               looked_up = public;
               &*looked_up
             }
             _ => return false,
-          },
+          }
         };
-        &account_id(public) == signer
-          && verifier.verify(SCHEME, public.as_ref(), message, CONTEXT, self.signature.as_ref())
+        let m = signed_message(signer, self.public.is_some(), public, message);
+        verifier.verify(SCHEME, public.as_ref(), &m, CONTEXT, self.signature.as_ref())
       }
+    }
+
+    /// The message a signature by `public` for `account` signs ([`crate::pq_signed_message`]
+    /// with [`crate::PQ_TX_DOMAIN`]).
+    pub fn signed_message(
+      account: &AccountId32,
+      key_included: bool,
+      public: &Public,
+      payload: &[u8],
+    ) -> Vec<u8> {
+      let hash = crate::key_hash(PqScheme::$variant.tag(), public.as_ref());
+      crate::pq_signed_message(crate::PQ_TX_DOMAIN, account, key_included, &hash, payload)
     }
 
     /// The 32-byte account id for a public key of this scheme.
@@ -329,14 +364,17 @@ macro_rules! impl_pq_scheme {
     #[derive(Clone)]
     pub struct Pair {
       seed: Seed,
+      #[cfg_attr(not(all($($sign_cfg)?)), allow(dead_code))]
+      key_seed: [u8; 32],
       public: Public,
       #[cfg_attr(not(all($($sign_cfg)?)), allow(dead_code))]
       secret: SecretKey,
     }
 
-    /// Derive a single hard junction (hash-only, as for ed25519).
+    /// Derive a single hard junction (hash-only, as for ed25519, but over the whole 64-byte
+    /// seed).
     fn derive_hard_junction(secret_seed: &Seed, cc: &[u8; 32]) -> Seed {
-      ($hdkd, secret_seed, cc).using_encoded(sp_core::hashing::blake2_256)
+      crate::PqSeed(($hdkd, &secret_seed.0, cc).using_encoded(sp_core::hashing::blake2_512))
     }
 
     impl TraitPair for Pair {
@@ -346,16 +384,20 @@ macro_rules! impl_pq_scheme {
       type ProofOfPossession = Signature;
 
       fn from_seed_slice(seed_slice: &[u8]) -> Result<Pair, SecretStringError> {
-        let seed: Seed = seed_slice
-          .try_into()
-          .map_err(|_| SecretStringError::InvalidSeedLength)?;
-        let (secret, public) = backend_keygen(&seed);
+        let seed = crate::PqSeed(
+          seed_slice
+            .try_into()
+            .map_err(|_| SecretStringError::InvalidSeedLength)?,
+        );
+        let key_seed = seed.key_seed(*$crypto_id);
+        let (secret, public) = backend_keygen(&key_seed);
         // Honest key generation practically never produces one; this catches bugs.
         if backend_is_degenerate(&public) {
           return Err(SecretStringError::InvalidSeed);
         }
         Ok(Pair {
           seed,
+          key_seed,
           public,
           secret,
         })
@@ -391,7 +433,7 @@ macro_rules! impl_pq_scheme {
       }
 
       fn to_raw_vec(&self) -> Vec<u8> {
-        self.seed.to_vec()
+        self.seed.0.to_vec()
       }
     }
 
@@ -411,7 +453,7 @@ macro_rules! impl_pq_scheme {
         assert!(ctx.len() <= 255, "context longer than 255 bytes");
         loop {
           let rnd = crate::signing_rnd()
-            .unwrap_or_else(|| backend_fallback_rnd(&self.seed, ctx, message));
+            .unwrap_or_else(|| backend_fallback_rnd(&self.key_seed, ctx, message));
           if let Some(sig) = backend_sign(&self.secret, message, ctx, rnd) {
             return sig;
           }
@@ -439,22 +481,77 @@ macro_rules! impl_pq_scheme {
         account_id(&self.public)
       }
 
-      /// Sign, including the public key in the signature.
+      /// Sign `payload` for `account` (the native account, or a classical account this key
+      /// is registered for), with or without the public key.
       $(#[cfg($sign_cfg)])?
-      pub fn sign_with_key(&self, message: &[u8]) -> SignatureWithKey {
+      pub fn sign_for(
+        &self,
+        account: &AccountId32,
+        payload: &[u8],
+        include_key: bool,
+      ) -> SignatureWithKey {
+        let m = signed_message(account, include_key, &self.public, payload);
         SignatureWithKey {
-          public: Some(self.public),
-          signature: self.sign_raw(message),
+          public: include_key.then_some(self.public),
+          signature: self.sign_raw(&m),
         }
       }
 
-      /// Sign without the public key: the verifier must already know it.
+      /// [`Self::sign_for`] with fixed randomness (known-answer tests only).
+      #[cfg(any(test, feature = "kat"))]
       $(#[cfg($sign_cfg)])?
-      pub fn sign_without_key(&self, message: &[u8]) -> SignatureWithKey {
-        SignatureWithKey {
-          public: None,
-          signature: self.sign_raw(message),
-        }
+      pub fn sign_for_with_rnd(
+        &self,
+        account: &AccountId32,
+        payload: &[u8],
+        include_key: bool,
+        rnd: [u8; 32],
+      ) -> Option<SignatureWithKey> {
+        let m = signed_message(account, include_key, &self.public, payload);
+        Some(SignatureWithKey {
+          public: include_key.then_some(self.public),
+          signature: self.sign_raw_with_rnd(&m, CONTEXT, rnd)?,
+        })
+      }
+
+      /// Sign `payload` for the native account, including the public key.
+      $(#[cfg($sign_cfg)])?
+      pub fn sign_with_key(&self, payload: &[u8]) -> SignatureWithKey {
+        self.sign_for(&self.account_id(), payload, true)
+      }
+
+      /// Sign `payload` for the native account without the public key: the verifier must
+      /// already know it.
+      $(#[cfg($sign_cfg)])?
+      pub fn sign_without_key(&self, payload: &[u8]) -> SignatureWithKey {
+        self.sign_for(&self.account_id(), payload, false)
+      }
+
+      /// The proof of possession for registering this key for the classical `account`.
+      $(#[cfg($sign_cfg)])?
+      pub fn upgrade_proof(&self, account: &AccountId32) -> crate::PqSignature {
+        let m = crate::upgrade_message(account, &MultiPublicKey::from(self.public));
+        self.sign_raw(&m).into()
+      }
+    }
+
+    $(#[cfg($sign_cfg)])?
+    impl crate::TxSigner for Pair {
+      fn signing_key(&self) -> MultiPublicKey {
+        self.public.into()
+      }
+
+      fn sign_for(
+        &self,
+        account: &AccountId32,
+        payload: &[u8],
+        include_key: bool,
+      ) -> crate::MultiSignature {
+        Pair::sign_for(self, account, payload, include_key).into()
+      }
+
+      fn upgrade_proof(&self, account: &AccountId32) -> crate::PqSignature {
+        Pair::upgrade_proof(self, account)
       }
     }
 
@@ -517,9 +614,13 @@ macro_rules! pq_scheme_tests {
       use super::*;
       use sp_core::crypto::DEV_PHRASE;
 
+      fn seed(b: u8) -> Seed {
+        crate::PqSeed([b; crate::PQ_SEED_LEN])
+      }
+
       #[test]
       fn sign_verify_roundtrip() {
-        let pair = Pair::from_seed(&[7u8; 32]);
+        let pair = Pair::from_seed(&seed(7));
         let who = pair.account_id();
         let s = pair.sign_with_key(b"polymesh pq poc");
         assert!(s.verify(b"polymesh pq poc", &who, ()));
@@ -530,7 +631,15 @@ macro_rules! pq_scheme_tests {
           s.encode().len(),
           1 + PUBLIC_KEY_SERIALIZED_SIZE + SIGNATURE_SERIALIZED_SIZE
         );
+        // The raw signature is over the bound message, not the bare payload.
+        let m = signed_message(&who, true, &pair.public(), b"polymesh pq poc");
         assert!(verify_bytes(
+          pair.public().as_ref(),
+          &m,
+          CONTEXT,
+          s.signature.as_ref()
+        ));
+        assert!(!verify_bytes(
           pair.public().as_ref(),
           b"polymesh pq poc",
           CONTEXT,
@@ -538,16 +647,82 @@ macro_rules! pq_scheme_tests {
         ));
         assert!(!verify_bytes(
           &pair.public().as_ref()[1..],
-          b"polymesh pq poc",
+          &m,
           CONTEXT,
           s.signature.as_ref()
         ));
       }
 
+      /// The signature commits to whether it carries its key: adding or stripping the key
+      /// breaks it, even when the verifier knows the key.
+      #[test]
+      fn included_key_cannot_be_added_or_stripped() {
+        let pair = Pair::from_seed(&seed(7));
+        let who = pair.account_id();
+        let key = Some(MultiPublicKey::from(pair.public()));
+        let with = pair.sign_with_key(b"m");
+        let without = pair.sign_without_key(b"m");
+        assert!(with.verify(b"m", &who, key.clone()));
+        assert!(without.verify(b"m", &who, key.clone()));
+        let mut stripped = with.clone();
+        stripped.public = None;
+        assert!(!stripped.verify(b"m", &who, key.clone()));
+        let mut added = without.clone();
+        added.public = Some(pair.public());
+        assert!(!added.verify(b"m", &who, key));
+      }
+
+      /// An upgraded classical account: the key must be registered (an included key must
+      /// equal it), and a signature for one account fails for another, including the key's
+      /// own native account.
+      #[test]
+      fn upgraded_account() {
+        let pair = Pair::from_seed(&seed(7));
+        let classical = AccountId32::new([3; 32]);
+        assert!(!crate::is_pq_account_id(&classical));
+        let key = MultiPublicKey::from(pair.public());
+        let sig = pair.sign_for(&classical, b"m", false);
+        assert!(!sig.verify(b"m", &classical, ()));
+        assert!(sig.verify(b"m", &classical, Some(key.clone())));
+        assert!(!sig.verify(b"m", &pair.account_id(), Some(key.clone())));
+        let with = pair.sign_for(&classical, b"m", true);
+        assert!(!with.verify(b"m", &classical, ()));
+        assert!(with.verify(b"m", &classical, Some(key.clone())));
+        let other = Pair::from_seed(&seed(8));
+        let wrong = other.sign_for(&classical, b"m", true);
+        assert!(!wrong.verify(b"m", &classical, Some(key.clone())));
+        // The native signature doesn't verify for the upgraded account.
+        assert!(!pair
+          .sign_with_key(b"m")
+          .verify(b"m", &classical, Some(key.clone())));
+        // Upgrade proof.
+        let proof = pair.upgrade_proof(&classical);
+        let v = &crate::DefaultPqVerifier;
+        assert!(key.can_upgrade(&classical));
+        assert!(key.verify_upgrade_proof(&classical, &proof, v));
+        assert!(!key.verify_upgrade_proof(&AccountId32::new([4; 32]), &proof, v));
+        assert!(!key.can_upgrade(&pair.account_id()));
+      }
+
+      /// The 64-byte seed: the key depends on all of it, so the first 32 bytes (the classical
+      /// keys' secret for the same phrase) don't determine it.
+      #[test]
+      fn key_depends_on_whole_seed() {
+        let a = Pair::from_seed(&seed(7));
+        let mut s = seed(7);
+        s.0[63] ^= 1;
+        assert_ne!(Pair::from_seed(&s).public(), a.public());
+        assert!(Pair::from_seed_slice(&[7u8; 32]).is_err());
+        // `from_phrase` uses the whole 64-byte BIP-39 seed.
+        let (p, phrase_seed) = Pair::from_phrase(DEV_PHRASE, None).unwrap();
+        assert_eq!(phrase_seed.0.len(), 64);
+        assert_eq!(Pair::from_seed(&phrase_seed).public(), p.public());
+      }
+
       #[test]
       fn signing_is_randomized_and_kat_signing_is_deterministic() {
-        let pair = Pair::from_seed(&[7u8; 32]);
-        assert_eq!(Pair::from_seed(&[7u8; 32]).public(), pair.public());
+        let pair = Pair::from_seed(&seed(7));
+        assert_eq!(Pair::from_seed(&seed(7)).public(), pair.public());
         // Fresh randomness: two signatures of one message differ, and both verify.
         let (a, b) = (pair.sign_raw(b"m"), pair.sign_raw(b"m"));
         assert_ne!(a, b);
@@ -561,7 +736,7 @@ macro_rules! pq_scheme_tests {
 
       #[test]
       fn context_separates_signatures() {
-        let pair = Pair::from_seed(&[8u8; 32]);
+        let pair = Pair::from_seed(&seed(8));
         let sig = pair.sign_with_context(b"m", b"ctx-a");
         assert!(verify_with_context(&sig, b"m", b"ctx-a", &pair.public()));
         assert!(!verify_with_context(&sig, b"m", b"ctx-b", &pair.public()));
@@ -577,7 +752,7 @@ macro_rules! pq_scheme_tests {
       #[test]
       fn generated_keys_are_not_degenerate() {
         for i in 0..8u8 {
-          assert!(!Pair::from_seed(&[i; 32]).public().is_degenerate());
+          assert!(!Pair::from_seed(&seed(i)).public().is_degenerate());
         }
       }
 
@@ -591,7 +766,7 @@ macro_rules! pq_scheme_tests {
 
       #[test]
       fn tampered_signature_fails() {
-        let pair = Pair::from_seed(&[9u8; 32]);
+        let pair = Pair::from_seed(&seed(9));
         let mut sig = pair.sign_raw(b"m");
         assert!(verify(&sig, b"m", &pair.public()));
         let last = sig.0.len() - 1;
@@ -610,6 +785,10 @@ macro_rules! ml_dsa_tests {
     mod ml_dsa_tests {
       use super::*;
       use sha3::digest::{ExtendableOutput, Update, XofReader};
+
+      fn seed(b: u8) -> Seed {
+        crate::PqSeed([b; crate::PQ_SEED_LEN])
+      }
 
       fn shake256(parts: &[&[u8]], out: &mut [u8]) {
         let mut h = sha3::Shake256::default();
@@ -701,7 +880,7 @@ macro_rules! ml_dsa_tests {
           );
         }
         // Control: the same construction fails against an honest key.
-        let honest = Pair::from_seed(&[7u8; 32]).public();
+        let honest = Pair::from_seed(&seed(7)).public();
         assert!(!honest.is_degenerate());
         assert!(!verify(&forge(&honest, b"forged"), b"forged", &honest));
       }
@@ -713,8 +892,9 @@ macro_rules! ml_dsa_tests {
         use ml_dsa::{EncodedVerifyingKey, ExpandedSigningKey, VerifyingKey};
         for i in 0u8..8 {
           let seed = [i.wrapping_mul(37).wrapping_add(1); 32];
-          let ours = Pair::from_seed(&seed);
-          let theirs = ExpandedSigningKey::<$rc>::from_seed(&seed.into());
+          let ours = Pair::from_seed(&crate::PqSeed([seed[0]; crate::PQ_SEED_LEN]));
+          let xi = ours.key_seed;
+          let theirs = ExpandedSigningKey::<$rc>::from_seed(&xi.into());
           let their_pk = theirs.verifying_key().encode();
           assert_eq!(ours.public().as_ref(), their_pk.as_slice(), "public key");
 

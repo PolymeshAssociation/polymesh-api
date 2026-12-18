@@ -19,9 +19,10 @@ history.  For a summary of changes across all crates, see the
     `sp_runtime::MultiSignature`.
   - `signatures` (re-export of `polymesh-signatures`) and the `ml_dsa65`,
     `ml_dsa87` and `fn_dsa512` modules.
-  - `KeypairSigner` for the ML-DSA-65, ML-DSA-87, FN-DSA-512 and hybrid key
-    pairs, `UpgradedHybridPair` (a hybrid key signing for an upgraded classical
-    account), and the `PqSigner` (ML-DSA-65) type alias.
+  - `KeypairSigner` for the ML-DSA-65, ML-DSA-87, FN-DSA-512 key pairs (native
+    accounts) and hybrid key pairs (the upgraded classical account of their EC
+    key), `UpgradedPqPair` (a single post-quantum key signing for an upgraded
+    classical account), and the `PqSigner` (ML-DSA-65) type alias.
 
 ### Changed
 

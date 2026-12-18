@@ -35,9 +35,6 @@ rand_chacha = { version = "0.3", default-features = false }
 # Signing randomness: the OS RNG under `std` (hedged ML-DSA, randomized FN-DSA).
 rand_core = { version = "0.6", default-features = false }
 
-# Hybrid signatures (RFC 10073 Composite ML-DSA construction): SHA-512 pre-hash.
-sha2 = { version = "0.10", default-features = false }
-
 # FN-DSA signing uses hardware floating point on riscv64, which PolkaVM lacks: no signing there.
 [target.'cfg(not(target_env = "polkavm"))'.dependencies]
 fn-dsa-sign = { version = "0.4", default-features = false }
@@ -65,11 +62,11 @@ std = [
   "sp-runtime/std",
   "sp-io?/std",
   "rand_core/getrandom",
-  "sha2/std",
   "full_crypto",
 ]
 
-# Deterministic signing functions (`sign_raw_with_rnd`, `HybridPair::sign_with_rnd`), for
+# Deterministic signing functions (`sign_raw_with_rnd`, `sign_for_with_rnd`,
+# `HybridPair::sign_with_rnd`), for
 # known-answer tests only.  Production signing is hedged/randomized.
 kat = []
 

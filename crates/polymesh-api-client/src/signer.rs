@@ -262,10 +262,12 @@ impl_pq_keypair_signer!(ml_dsa87, MlDsa87, "ML-DSA-87");
 #[cfg(feature = "experimental_pqc")]
 impl_pq_keypair_signer!(fn_dsa512, FnDsa512, "FN-DSA-512");
 
-/// A 2-of-2 hybrid key (one classical + one post-quantum key pair) signing for its native
-/// hybrid account (a marked id that commits to both keys).  Experimental (proof of concept).
+/// A 2-of-2 hybrid key (the account's classical key + one post-quantum key pair), signing for
+/// the classical account of its EC key.  Experimental (proof of concept).
 ///
-/// Signatures include the hybrid key.  Build one with
+/// Register the hybrid key on chain first (`identity.register_signing_key` with
+/// [`crate::signatures::HybridPair::upgrade_proof`]); after that the chain takes the key from
+/// its registry and rejects classical signatures for the account.  Build one with
 /// [`crate::signatures::HybridPair::new`]; it has no SURI form.
 #[cfg(feature = "experimental_pqc")]
 impl KeypairSigner for crate::signatures::HybridPair {
@@ -274,44 +276,7 @@ impl KeypairSigner for crate::signatures::HybridPair {
   }
 
   fn sign(&self, message: &[u8]) -> MultiSignature {
-    crate::signatures::HybridPair::sign(self, message, true).into()
-  }
-
-  fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
-    Err(Error::CoreCryptoError(
-      "Hybrid keys have no SURI form: use `HybridPair::new`".into(),
-    ))
-  }
-
-  fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
-    match sig {
-      MultiSignature::Hybrid(sig) => Ok(sig.verify(message.as_ref(), &self.account_id(), ())),
-      _ => Err(Error::CoreCryptoError(
-        "Invalid signature type: expected a hybrid signature".into(),
-      )),
-    }
-  }
-}
-
-/// A hybrid key signing for an existing classical account upgraded in place: the account id
-/// is the classical id of the EC key, and the chain takes the hybrid key from its registry, so
-/// signatures leave it out.  Register the hybrid key on chain first; after that the chain
-/// rejects classical signatures for the account.  Experimental (proof of concept).
-#[cfg(feature = "experimental_pqc")]
-#[derive(Clone)]
-pub struct UpgradedHybridPair(pub crate::signatures::HybridPair);
-
-#[cfg(feature = "experimental_pqc")]
-impl KeypairSigner for UpgradedHybridPair {
-  fn account(&self) -> AccountId {
-    self.0.upgraded_account_id().into()
-  }
-
-  fn sign(&self, message: &[u8]) -> MultiSignature {
-    self
-      .0
-      .sign_for(&self.0.upgraded_account_id(), message, false)
-      .into()
+    crate::signatures::HybridPair::sign(self, message).into()
   }
 
   fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
@@ -324,13 +289,54 @@ impl KeypairSigner for UpgradedHybridPair {
     match sig {
       MultiSignature::Hybrid(sig) => Ok(sig.verify(
         message.as_ref(),
-        &self.0.upgraded_account_id(),
-        Some(crate::MultiPublicKey::from(self.0.key().clone())),
+        &self.account_id(),
+        Some(crate::MultiPublicKey::from(self.key().clone())),
       )),
       _ => Err(Error::CoreCryptoError(
         "Invalid signature type: expected a hybrid signature".into(),
       )),
     }
+  }
+}
+
+/// A single post-quantum key pair signing for an existing classical account upgraded in place
+/// (the account keeps its id).  The chain takes the key from its registry, so signatures leave
+/// it out.  Register the key on chain first (`identity.register_signing_key` with
+/// [`crate::signatures::TxSigner::upgrade_proof`]); after that the chain rejects classical
+/// signatures for the account.  Experimental (proof of concept).
+#[cfg(feature = "experimental_pqc")]
+#[derive(Clone)]
+pub struct UpgradedPqPair<P> {
+  /// The post-quantum key pair.
+  pub pair: P,
+  /// The upgraded classical account.
+  pub account: AccountId,
+}
+
+#[cfg(feature = "experimental_pqc")]
+impl<P: crate::signatures::TxSigner + Clone + Send + Sync + 'static> KeypairSigner
+  for UpgradedPqPair<P>
+{
+  fn account(&self) -> AccountId {
+    self.account
+  }
+
+  fn sign(&self, message: &[u8]) -> MultiSignature {
+    self.pair.sign_for(&self.account.into(), message, false)
+  }
+
+  fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
+    Err(Error::CoreCryptoError(
+      "An upgraded account needs its classical account id: build `UpgradedPqPair` directly".into(),
+    ))
+  }
+
+  fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
+    Ok(sig.verify(
+      message.as_ref(),
+      &self.account.into(),
+      Some(self.pair.signing_key()),
+    ))
   }
 }
 

@@ -4,9 +4,10 @@
 //! - A signature may carry the signer's public key ([`SignatureWithKey::public`] is `Some`), or
 //!   leave it out when the verifier can look it up (e.g. from an on-chain key registry).
 //! - Implemented with `libcrux-ml-dsa` (portable code; no SIMD features).  Keys come from the
-//!   FIPS 204 seed `ξ`; signing is hedged (fresh randomness from the OS RNG), and verification
-//!   accepts hedged and deterministic signatures.  FIPS 204 "pure" mode; transaction signatures
-//!   use an empty context, hybrid halves use the RFC 10073 label.
+//!   FIPS 204 seed `ξ` ([`crate::PqSeed::key_seed`] of the
+//!   64-byte seed); signing is hedged (fresh randomness from the OS RNG), and verification
+//!   accepts hedged and deterministic signatures.  FIPS 204 "pure" mode with an empty context;
+//!   the signed message carries the domain ([`crate::pq_signed_message`]).
 //! - Key derivation is hard-only (hash-based, like ed25519).
 
 use libcrux_ml_dsa::ml_dsa_65 as backend;

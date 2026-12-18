@@ -6,14 +6,15 @@
 //! - Implemented with Thomas Pornin's `fn-dsa` crates (0.4): "pure" mode
 //!   (`HASH_ID_RAW`) with an empty domain context.  Public key 897 bytes, signature 666 bytes
 //!   (the fixed-size padded format).
-//! - Keys are generated deterministically from the 32-byte seed (ChaCha20 seeded from it).
+//! - Keys are generated deterministically from the 32-byte key-generation seed
+//!   ([`crate::PqSeed::key_seed`] of the 64-byte seed), with ChaCha20 seeded from it.
 //!   **Provisional:** this wrapper is ours; it is replaced by FIPS 206 seed-based key generation
 //!   as soon as a FIPS 206 draft defines it.
 //! - Signing is randomized, as the Falcon specification intends: a fresh salt and sampler
 //!   randomness for every signature, from the OS RNG under `std`.  Without an OS RNG it falls
-//!   back to randomness derived from the seed, context and message.
-//! - Transaction signatures use an empty domain context; hybrid halves use the RFC 10073-style
-//!   label.
+//!   back to randomness derived from the key seed, context and message.
+//! - Signatures use an empty domain context; the signed message carries the domain
+//!   ([`crate::pq_signed_message`]).
 //! - Key derivation is hard-only (hash-based, like ed25519).
 //! - Signing is not available on PolkaVM (`target_env = "polkavm"`): `fn-dsa-sign` needs
 //!   hardware floating point there.  Key generation (fixed-point) and verification
@@ -42,7 +43,7 @@ const _: () = assert!(PUBLIC_KEY_SERIALIZED_SIZE == 897 && SIGNATURE_SERIALIZED_
 #[derive(Clone)]
 struct SecretKey([u8; SECRET_KEY_SERIALIZED_SIZE]);
 
-/// Domain context of single-key transaction signatures.
+/// Domain context of every signature this crate makes (empty).
 pub const CONTEXT: &[u8] = b"";
 
 /// The 512 coefficients of an encoded public key: header byte `0x09`, then 14-bit values,
@@ -82,9 +83,9 @@ fn backend_verify(public: &Public, message: &[u8], ctx: &[u8], signature: &Signa
   }
 }
 
-fn backend_keygen(seed: &Seed) -> (SecretKey, Public) {
+fn backend_keygen(xi: &[u8; 32]) -> (SecretKey, Public) {
   let mut rng = ChaCha20Rng::from_seed(
-    (b"polymesh:fn-dsa-512:keygen", seed).using_encoded(sp_core::hashing::blake2_256),
+    (b"substrate:fn-dsa-512:keygen", xi).using_encoded(sp_core::hashing::blake2_256),
   );
   let mut sk = [0u8; SECRET_KEY_SERIALIZED_SIZE];
   let mut pk = [0u8; PUBLIC_KEY_SERIALIZED_SIZE];
@@ -116,8 +117,8 @@ fn backend_sign(
 /// Signing randomness without an OS RNG (derandomized fallback).
 #[cfg(not(target_env = "polkavm"))]
 #[allow(dead_code)]
-fn backend_fallback_rnd(seed: &Seed, ctx: &[u8], message: &[u8]) -> [u8; 32] {
-  (b"polymesh:fn-dsa-512:sign", seed, ctx, message).using_encoded(sp_core::hashing::blake2_256)
+fn backend_fallback_rnd(xi: &[u8; 32], ctx: &[u8], message: &[u8]) -> [u8; 32] {
+  (b"substrate:fn-dsa-512:sign", xi, ctx, message).using_encoded(sp_core::hashing::blake2_256)
 }
 
 impl_pq_scheme!(
@@ -138,7 +139,7 @@ mod tests {
   /// verifier.
   #[test]
   fn interoperates_with_fn_dsa() {
-    let pair = Pair::from_seed(&[5u8; 32]);
+    let pair = Pair::from_seed(&crate::PqSeed([5u8; crate::PQ_SEED_LEN]));
     let mut sk = SigningKey512::decode(&pair.secret.0).unwrap();
     let mut sig = [0u8; SIGNATURE_SERIALIZED_SIZE];
     sk.sign(
@@ -159,7 +160,7 @@ mod tests {
 
   #[test]
   fn malformed_key_is_rejected() {
-    let pair = Pair::from_seed(&[5u8; 32]);
+    let pair = Pair::from_seed(&crate::PqSeed([5u8; crate::PQ_SEED_LEN]));
     let sig = pair.sign_raw(b"m");
     let mut bad = pair.public();
     bad.0[0] = 0x0a; // header for logn = 10
@@ -185,7 +186,7 @@ mod tests {
 
   #[test]
   fn constant_h_keys_are_detected() {
-    let pair = Pair::from_seed(&[5u8; 32]);
+    let pair = Pair::from_seed(&crate::PqSeed([5u8; crate::PQ_SEED_LEN]));
     assert_eq!(
       encode_public(&public_coefficients(&pair.public())),
       pair.public()
