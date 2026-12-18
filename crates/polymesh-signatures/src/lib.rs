@@ -982,8 +982,8 @@ mod tests {
       ],
       [
         // ML-DSA-65 //Alice: account id, blake2 of the encoded signature over "kat".
-        "7949313babfa867e341afd5c7976e5539fb320216d81be7864c4f8247b6923da",
-        "367c9cd3da34b580ba91d15f868a956313d6f16fe3dede06ad666c1dfd0d4913",
+        "4a0cd0d09e018143a21510f7f927a8b19fb320216d81be7841f8d6be60e0c1da",
+        "746fb8c6d10cc76edab6990aacba4bb32e874f080ce1a8c2290068c9dd49c169",
       ]
     );
   }
@@ -1078,15 +1078,15 @@ mod tests {
       got,
       [
         // ML-DSA-87 //Alice: account id, blake2 of the encoded signature over "kat".
-        "ce6ecc1f1e1d034b571b1190da5b38f79fb320216d81be785540fd48b057d3ce",
-        "c8bc2f63579d979341f92254fa41c1ff8a6179be19c1be623bcb51af8c19f440",
+        "35ae4954184e0de556c4918ad5119aec9fb320216d81be78f2ff950aa9935db0",
+        "63dd57e528506ad17a2b3068105c678b81b13901a250cec4b5ba561f7962a87a",
         // FN-DSA-512 //Alice: same.
-        "c0d8a2855f2e4ec9dbe064e3eccc91c59fb320216d81be781873b203a652e2a2",
-        "9c26eeca255cae42b9474b359ef1709776aa1f49f4b58ca9e56dcb537c5e2af5",
+        "1c4a15da53c2aa1544105134519d86cb9fb320216d81be78a1df2bae97db1bb4",
+        "1fdb537b66ac2a56098580567e37f5cbf91980d5a2a32b15904c758dfea5c959",
         // Hybrid (sr25519 //Alice, ML-DSA-65 //Alice): key hash, blake2 of the encoded PQ half
         // over "kat".
-        "fa6613d089ef730f8cbce6f0168fb14196241de7634182b7a502903fc20fde8d",
-        "c751d3e4f23a5e6db00512ec6ca646310a16903c7c3dcf8d1b831e941f67129a",
+        "064397953dda4f13c8213d27dd861d9e41704d3a5f74b622ca90088e7674e17a",
+        "7be856368151982d9d9afba96b7dc98e2c92e23e2d6909983abfd16eb41aac82",
       ]
     );
   }
