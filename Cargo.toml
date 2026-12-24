@@ -69,6 +69,14 @@ serde = { version = "1.0" }
 impl-serde = { version = "0.3.1", default-features = false }
 async-trait = { version = "0.1" }
 
+# ---- PQC POC ONLY: the post-quantum signature types (`sp_runtime::pq`) and account-key registry
+# are on the Polymesh polkadot-sdk fork, not on crates.io yet.  Revert before merging. ----
+[patch.crates-io]
+sp-core = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-io = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-runtime = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-crypto-hashing = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+
 [dependencies]
 log = "0.4"
 
@@ -100,8 +108,8 @@ default = [ "std", "rpc", "serde", "v14" ]
 # Deprecated: Polymesh v8 is the only supported version.  Kept as a no-op for compatibility.
 polymesh_v8 = []
 
-# Experimental: post-quantum (ML-DSA, FN-DSA) and threshold signature support.
-# Proof of concept: the API and on-chain formats may change in any release.
+# Experimental: post-quantum (ML-DSA-65, ML-DSA-87) and hybrid signatures, with Substrate's
+# `sp_runtime::pq` types.  Proof of concept: the API and on-chain formats may change in any release.
 experimental_pqc = [
   "rpc",
   "polymesh-api-client/experimental_pqc",

@@ -746,9 +746,8 @@ dependencies = [
 
 [[package]]
 name = "binary-merkle-tree"
-version = "16.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d532b8e9bc2f4d2e2aa50ec786042e62d8edbaaf547797d1377ebb1ca2e53a55"
+version = "16.1.1"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "hash-db",
  "log",
@@ -3700,11 +3699,11 @@ dependencies = [
 
 [[package]]
 name = "matchers"
-version = "0.2.0"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
+checksum = "8263075bb86c5a1b1427b5ae862e8889656f126e9f77c484496e8b47cf5c5558"
 dependencies = [
- "regex-automata",
+ "regex-automata 0.1.10",
 ]
 
 [[package]]
@@ -3858,11 +3857,12 @@ dependencies = [
 
 [[package]]
 name = "nu-ansi-term"
-version = "0.50.3"
+version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
+checksum = "77a8165726e8236064dbb45459242600304b42a5ea24ee2948e18e023bf7ba84"
 dependencies = [
- "windows-sys 0.61.2",
+ "overload",
+ "winapi",
 ]
 
 [[package]]
@@ -4006,6 +4006,12 @@ dependencies = [
  "pkg-config",
  "vcpkg",
 ]
+
+[[package]]
+name = "overload"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b15813163c1d831bf4a13c3610c05c0d03b39feb07f7e09fa234dac9b15aaf39"
 
 [[package]]
 name = "parity-scale-codec"
@@ -4286,19 +4292,18 @@ dependencies = [
  "lazy_static",
  "log",
  "parity-scale-codec",
- "polymesh-signatures",
  "primitive-types",
  "scale-info",
  "serde",
  "serde-big-array",
  "serde_json",
- "sp-application-crypto",
- "sp-arithmetic",
+ "sp-application-crypto 45.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "sp-arithmetic 28.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "sp-core",
  "sp-io",
  "sp-runtime",
- "sp-std",
- "sp-weights",
+ "sp-std 14.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "sp-weights 34.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "subxt-signer 0.44.3",
  "thiserror 1.0.69",
  "tokio",
@@ -4433,7 +4438,7 @@ dependencies = [
  "parity-scale-codec",
  "polymesh-api",
  "polymesh-api-tester",
- "sp-weights",
+ "sp-weights 34.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "tokio",
  "wasm-loader",
  "wasmparser",
@@ -4746,8 +4751,17 @@ checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
 dependencies = [
  "aho-corasick",
  "memchr",
- "regex-automata",
- "regex-syntax",
+ "regex-automata 0.4.19",
+ "regex-syntax 0.8.12",
+]
+
+[[package]]
+name = "regex-automata"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c230d73fb8d8c1b9c0b3135c5142a8acee3a0558fb8db5cf1cb65f8d7862132"
+dependencies = [
+ "regex-syntax 0.6.29",
 ]
 
 [[package]]
@@ -4758,8 +4772,14 @@ checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
 dependencies = [
  "aho-corasick",
  "memchr",
- "regex-syntax",
+ "regex-syntax 0.8.12",
 ]
+
+[[package]]
+name = "regex-syntax"
+version = "0.6.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f162c6dd7b008981e4d40210aca20b4bd0f9b60ca9271061b07f78537722f2e1"
 
 [[package]]
 name = "regex-syntax"
@@ -5787,6 +5807,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sp-application-crypto"
+version = "45.0.0"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
+dependencies = [
+ "parity-scale-codec",
+ "scale-info",
+ "serde",
+ "sp-core",
+ "sp-io",
+]
+
+[[package]]
 name = "sp-arithmetic"
 version = "28.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5802,10 +5834,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sp-arithmetic"
+version = "28.0.1"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
+dependencies = [
+ "docify",
+ "integer-sqrt",
+ "num-traits",
+ "parity-scale-codec",
+ "scale-info",
+ "serde",
+ "static_assertions",
+]
+
+[[package]]
 name = "sp-core"
 version = "40.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9182532d34684ad8852e7c5036469da9db38f318bc5ba70bb5e1e119d6154fc7"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "ark-vrf",
  "array-bytes",
@@ -5822,6 +5867,7 @@ dependencies = [
  "impl-serde 0.5.0",
  "itertools 0.11.0",
  "k256",
+ "libcrux-ml-dsa",
  "libsecp256k1",
  "log",
  "merlin",
@@ -5830,6 +5876,7 @@ dependencies = [
  "paste",
  "primitive-types",
  "rand 0.8.8",
+ "rand_chacha 0.3.1",
  "scale-info",
  "schnorrkel",
  "secp256k1 0.28.2",
@@ -5837,9 +5884,9 @@ dependencies = [
  "serde",
  "sha2 0.10.9",
  "sp-crypto-hashing",
- "sp-debug-derive",
+ "sp-debug-derive 15.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
  "sp-externalities",
- "sp-std",
+ "sp-std 14.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
  "sp-storage",
  "ss58-registry",
  "substrate-bip39",
@@ -5852,8 +5899,7 @@ dependencies = [
 [[package]]
 name = "sp-crypto-hashing"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc9927a7f81334ed5b8a98a4a978c81324d12bd9713ec76b5c68fd410174c5eb"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "blake2b_simd",
  "byteorder",
@@ -5876,10 +5922,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sp-debug-derive"
+version = "15.0.0"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
+dependencies = [
+ "proc-macro-warning",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "sp-externalities"
 version = "0.32.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ccab635fdf03594e8bec6213457df38389ad54ac15ce12fea22e9a88ba039c2f"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "environmental",
  "parity-scale-codec",
@@ -5889,8 +5945,7 @@ dependencies = [
 [[package]]
 name = "sp-io"
 version = "45.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d7e77b0b5db4d20623ebcf0e8a130f2db0d8b45c3862fe4817eca6f77df77f4"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "bytes",
  "docify",
@@ -5927,8 +5982,7 @@ dependencies = [
 [[package]]
 name = "sp-keystore"
 version = "0.46.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9662309b140264f45d8dfdfa605d7f6f050b4eb39059bf467f255dbda5f2decf"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "parity-scale-codec",
  "parking_lot",
@@ -5949,8 +6003,7 @@ dependencies = [
 [[package]]
 name = "sp-panic-handler"
 version = "13.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c8b52e69a577cbfdea62bfaf16f59eb884422ce98f78b5cd8d9bf668776bced1"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "backtrace",
  "regex",
@@ -5959,8 +6012,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime"
 version = "46.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86e3cfbb7a2c4388988868e4212e1a7b2c37fa8d4d562a8047309167f10b9f14"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "binary-merkle-tree",
  "bytes",
@@ -5976,13 +6028,13 @@ dependencies = [
  "scale-info",
  "serde",
  "simple-mermaid",
- "sp-application-crypto",
- "sp-arithmetic",
+ "sp-application-crypto 45.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
+ "sp-arithmetic 28.0.1 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
  "sp-core",
  "sp-io",
- "sp-std",
+ "sp-std 14.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
  "sp-trie",
- "sp-weights",
+ "sp-weights 34.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
  "strum",
  "tracing",
  "tuplex",
@@ -5991,8 +6043,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime-interface"
 version = "34.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97805f3fd193d473704b7d58bc08278d372bb35771811fb9c9c0050c2ab54efe"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "bytes",
  "impl-trait-for-tuples",
@@ -6000,7 +6051,7 @@ dependencies = [
  "polkavm-derive",
  "sp-externalities",
  "sp-runtime-interface-proc-macro",
- "sp-std",
+ "sp-std 14.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
  "sp-storage",
  "sp-tracing",
  "sp-wasm-interface",
@@ -6009,9 +6060,8 @@ dependencies = [
 
 [[package]]
 name = "sp-runtime-interface-proc-macro"
-version = "21.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3218b42e2642a47eda4a41b2226e5804742e0626d66a8bfa8af6862099a7cd87"
+version = "21.0.0"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "Inflector",
  "expander",
@@ -6024,8 +6074,7 @@ dependencies = [
 [[package]]
 name = "sp-state-machine"
 version = "0.50.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe73c014eca2543dfbcdad714bc9ae1d746778a78187b741587037790fcaa7ef"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "hash-db",
  "log",
@@ -6049,23 +6098,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "12f8ee986414b0a9ad741776762f4083cd3a5128449b982a3919c4df36874834"
 
 [[package]]
+name = "sp-std"
+version = "14.0.0"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
+
+[[package]]
 name = "sp-storage"
 version = "23.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e5c9fb0016b49765f89d23e4869ee616e1317de8f75b59babb721ccc27d2af"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "impl-serde 0.5.0",
  "parity-scale-codec",
  "ref-cast",
  "serde",
- "sp-debug-derive",
+ "sp-debug-derive 15.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
 ]
 
 [[package]]
 name = "sp-tracing"
 version = "19.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2c7372456c39cc81e15befe54d0caab8378f2b30fd34d1bcb5f0f56631c6b6e"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "parity-scale-codec",
  "regex",
@@ -6077,8 +6129,7 @@ dependencies = [
 [[package]]
 name = "sp-trie"
 version = "43.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0566d4f76b5b6b0ababa1b6df67283642bcfa734a13e4cdbbb26aae1ae3a89c5"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "ahash",
  "foldhash 0.1.5",
@@ -6103,8 +6154,7 @@ dependencies = [
 [[package]]
 name = "sp-wasm-interface"
 version = "24.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd177d0658f3df0492f28bd39d665133a7868db5aa66c8642c949b6265430719"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "anyhow",
  "impl-trait-for-tuples",
@@ -6123,8 +6173,22 @@ dependencies = [
  "scale-info",
  "serde",
  "smallvec",
- "sp-arithmetic",
- "sp-debug-derive",
+ "sp-arithmetic 28.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "sp-debug-derive 15.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "sp-weights"
+version = "34.0.0"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
+dependencies = [
+ "bounded-collections",
+ "parity-scale-codec",
+ "scale-info",
+ "serde",
+ "smallvec",
+ "sp-arithmetic 28.0.1 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
+ "sp-debug-derive 15.0.0 (git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc)",
 ]
 
 [[package]]
@@ -6385,8 +6449,7 @@ dependencies = [
 [[package]]
 name = "substrate-bip39"
 version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d93affb0135879b1b67cbcf6370a256e1772f9eaaece3899ec20966d67ad0492"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "hmac 0.12.1",
  "pbkdf2",
@@ -6398,8 +6461,7 @@ dependencies = [
 [[package]]
 name = "substrate-prometheus-endpoint"
 version = "0.17.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d23e4bc8e910a312820d589047ab683928b761242dbe31dee081fbdb37cbe0be"
+source = "git+https://github.com/PolymeshAssociation/polkadot-sdk?branch=polymesh-v8-stable2603-7-pqc#42c0bb36a6d9f1e4aa40240ccf807f755a90d408"
 dependencies = [
  "http-body-util",
  "hyper 1.13.1",
@@ -7075,14 +7137,14 @@ dependencies = [
 
 [[package]]
 name = "tracing-subscriber"
-version = "0.3.24"
+version = "0.3.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
+checksum = "e8189decb5ac0fa7bc8b96b7cb9b2701d60d48805aca84a238004d665fcc4008"
 dependencies = [
  "matchers",
  "nu-ansi-term",
  "once_cell",
- "regex-automata",
+ "regex",
  "sharded-slab",
  "smallvec",
  "thread_local",

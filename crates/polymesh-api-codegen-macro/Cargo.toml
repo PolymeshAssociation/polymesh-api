@@ -38,7 +38,7 @@ no_std = [
   "polymesh-api-codegen/no_std",
 ]
 
-# Experimental: post-quantum (ML-DSA, FN-DSA) and threshold signature support.
+# Experimental: post-quantum (ML-DSA-65, ML-DSA-87) and hybrid signatures.
 # Proof of concept: the API and on-chain formats may change in any release.
 experimental_pqc = [
   "polymesh-api-codegen/experimental_pqc",

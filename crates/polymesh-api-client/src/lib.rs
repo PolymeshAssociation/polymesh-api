@@ -13,11 +13,16 @@ pub mod rpc;
 pub mod block;
 pub use block::*;
 
-/// Signature types shared with the Polymesh runtime.  Experimental.
+/// The post-quantum key pairs the chain accepts.  Experimental.
 #[cfg(feature = "experimental_pqc")]
-pub use polymesh_signatures as signatures;
+pub use sp_core::{ml_dsa65, ml_dsa87};
+/// Substrate's post-quantum account signatures (`sp_runtime::pq`), including the client signing
+/// helpers (`pq::signing`).  Experimental.
 #[cfg(feature = "experimental_pqc")]
-pub use polymesh_signatures::{fn_dsa512, ml_dsa65, ml_dsa87};
+pub use sp_runtime::pq;
+/// A hybrid key pair (classical + post-quantum).  Experimental.
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+pub use sp_runtime::pq::signing::HybridPair;
 
 pub mod signer;
 pub use signer::*;

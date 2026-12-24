@@ -24,12 +24,12 @@ history.
 
 ### Unreleased
 
-- **Experimental post-quantum signatures.**  New `polymesh-signatures` crate
-  with ML-DSA-65, ML-DSA-87, FN-DSA-512 and 2-of-2 hybrid (classical +
-  post-quantum) signatures.  The
-  client, codegen and tester support is behind the new `experimental_pqc`
-  feature, which is off by default.  Without it, nothing changes and
-  `polymesh-signatures` is not a dependency.
+- **Experimental post-quantum signatures.**  ML-DSA-65, ML-DSA-87 and 2-of-2 hybrid
+  (classical + post-quantum) transaction signatures, with Substrate's `sp_runtime::pq` types
+  and `frame-system`'s account-key registry (from the Polymesh polkadot-sdk fork for now).  The
+  client, codegen and tester support is behind the new `experimental_pqc` feature, which is
+  off by default.  The separate `polymesh-signatures` crate (the earlier design) is kept, but
+  the client no longer uses it.
 - **Polymesh v7 support dropped.**  Polymesh v8 is now the only supported
   chain version.  The `polymesh_v7` feature is removed from `polymesh-api`,
   `polymesh-api-client-extras` and `polymesh-api-tester`, and `polymesh_v8` is
@@ -66,7 +66,7 @@ Releases: `polymesh-api` 3.15.0, `polymesh-api-client` 3.16.0,
 #### Added
 
 - `experimental_pqc` feature: enables `polymesh-api-client/experimental_pqc`
-  and maps the `polymesh_signatures` types in chain metadata to the client's
+  and maps the `sp_runtime::pq` types in chain metadata to the client's
   signature types.  Experimental (proof of concept): the API and the on-chain
   formats may change in any release.
 

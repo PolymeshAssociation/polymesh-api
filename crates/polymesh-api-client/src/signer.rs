@@ -218,65 +218,91 @@ impl KeypairSigner for subxt_signer::ecdsa::Keypair {
   }
 }
 
-/// Post-quantum key pairs.  Experimental (proof of concept).
+/// Post-quantum key pairs (Substrate's `sp_core` ML-DSA keys), signing for their native account.
+/// Experimental (proof of concept).
 ///
-/// SURIs work as for other key types (`//Alice`, `<mnemonic>//hard`), but only hard
-/// derivation is supported.  The account id is a hash of the public key (see
-/// [`crate::signatures::pq_account_id`]).  Signatures include the public key.
-#[cfg(feature = "experimental_pqc")]
+/// SURIs work as for other key types (`//Alice`, `<mnemonic>//hard`), but only hard derivation
+/// is supported.  The account id is a hash of the public key
+/// ([`crate::pq::PqPublicKey::account_id`]).  Signatures include the public key, so the account
+/// needs no registration (`system.register_account_key` lets later signatures leave it out).
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
 macro_rules! impl_pq_keypair_signer {
-  ($module:ident, $variant:ident, $name:literal) => {
-    impl KeypairSigner for crate::signatures::$module::Pair {
+  ($module:ident) => {
+    impl KeypairSigner for crate::$module::Pair {
       fn account(&self) -> AccountId {
-        self.account_id().into()
+        native_pq_account(sp_core::Pair::public(self))
       }
 
       fn sign(&self, message: &[u8]) -> MultiSignature {
-        self.sign_with_key(message).into()
+        let account = native_pq_account(sp_core::Pair::public(self));
+        crate::pq::signing::sign(self, &account.into(), message, true)
       }
 
       fn from_string(s: &str, password_override: Option<&str>) -> Result<Self> {
-        Ok(<crate::signatures::$module::Pair as sp_core::Pair>::from_string(s, password_override)?)
+        Ok(<crate::$module::Pair as sp_core::Pair>::from_string(
+          s,
+          password_override,
+        )?)
       }
 
       fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
-        match sig {
-          MultiSignature::$variant(sig) => Ok(sig.verify(
-            message.as_ref(),
-            &self.account_id(),
-            Some(crate::MultiPublicKey::from(sp_core::Pair::public(self))),
-          )),
-          _ => Err(Error::CoreCryptoError(
-            concat!("Invalid signature type: expected ", $name).into(),
-          )),
-        }
+        use sp_runtime::traits::Verify;
+        let account = native_pq_account(sp_core::Pair::public(self));
+        Ok(sig.verify(message.as_ref(), &account.into()))
       }
     }
   };
 }
 
-#[cfg(feature = "experimental_pqc")]
-impl_pq_keypair_signer!(ml_dsa65, MlDsa65, "ML-DSA-65");
-#[cfg(feature = "experimental_pqc")]
-impl_pq_keypair_signer!(ml_dsa87, MlDsa87, "ML-DSA-87");
-#[cfg(feature = "experimental_pqc")]
-impl_pq_keypair_signer!(fn_dsa512, FnDsa512, "FN-DSA-512");
+/// The native account of a post-quantum public key.
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+fn native_pq_account(public: impl Into<crate::PqMultiSigner>) -> AccountId {
+  use sp_runtime::traits::IdentifyAccount;
+  public.into().into_account().into()
+}
 
-/// A 2-of-2 hybrid key (the account's classical key + one post-quantum key pair), signing for
-/// the classical account of its EC key.  Experimental (proof of concept).
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(ml_dsa65);
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(ml_dsa87);
+
+/// Verify `sig` for `account`, whose registered key is `key` (what the chain does once the key is
+/// in its account-key registry).
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+fn verify_with_registered_key(
+  sig: &MultiSignature,
+  message: &[u8],
+  account: AccountId,
+  key: &crate::PqMultiSigner,
+) -> bool {
+  use codec::Encode;
+  use sp_runtime::traits::Verify;
+  sig.verify_with_account_keys(message, &account.into(), |_| Some(key.encode()))
+}
+
+/// A 2-of-2 hybrid key (the account's classical key + a post-quantum key pair), signing for the
+/// classical account of its classical half.  Experimental (proof of concept).
 ///
-/// Register the hybrid key on chain first (`identity.register_signing_key` with
-/// [`crate::signatures::HybridPair::upgrade_proof`]); after that the chain takes the key from
-/// its registry and rejects classical signatures for the account.  Build one with
-/// [`crate::signatures::HybridPair::new`]; it has no SURI form.
-#[cfg(feature = "experimental_pqc")]
-impl KeypairSigner for crate::signatures::HybridPair {
+/// Upgrade the account first (`system.upgrade_account_key` with [`HybridPair::signer`] and
+/// [`HybridPair::upgrade_proof`], signed with the classical key); after that the chain takes the
+/// key from its registry and rejects classical signatures for the account.  Build one with
+/// [`HybridPair::new`]; it has no SURI form.
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl<E, P> KeypairSigner for crate::HybridPair<E, P>
+where
+  E: sp_core::Pair + Clone + Send + Sync,
+  E::Public: Into<crate::pq::EcPublicKey>,
+  E::Signature: Into<crate::pq::EcSignature>,
+  P: sp_core::Pair + Clone + Send + Sync,
+  P::Public: Into<crate::PqPublicKey>,
+  P::Signature: Into<crate::PqSignature>,
+{
   fn account(&self) -> AccountId {
     self.account_id().into()
   }
 
   fn sign(&self, message: &[u8]) -> MultiSignature {
-    crate::signatures::HybridPair::sign(self, message).into()
+    crate::HybridPair::sign(self, message)
   }
 
   fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
@@ -286,25 +312,22 @@ impl KeypairSigner for crate::signatures::HybridPair {
   }
 
   fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
-    match sig {
-      MultiSignature::Hybrid(sig) => Ok(sig.verify(
-        message.as_ref(),
-        &self.account_id(),
-        Some(crate::MultiPublicKey::from(self.key().clone())),
-      )),
-      _ => Err(Error::CoreCryptoError(
-        "Invalid signature type: expected a hybrid signature".into(),
-      )),
-    }
+    Ok(verify_with_registered_key(
+      sig,
+      message.as_ref(),
+      self.account_id().into(),
+      &self.signer(),
+    ))
   }
 }
 
 /// A single post-quantum key pair signing for an existing classical account upgraded in place
 /// (the account keeps its id).  The chain takes the key from its registry, so signatures leave
-/// it out.  Register the key on chain first (`identity.register_signing_key` with
-/// [`crate::signatures::TxSigner::upgrade_proof`]); after that the chain rejects classical
-/// signatures for the account.  Experimental (proof of concept).
-#[cfg(feature = "experimental_pqc")]
+/// it out.  Upgrade the account first (`system.upgrade_account_key` with
+/// [`UpgradedPqPair::signer`] and [`UpgradedPqPair::upgrade_proof`], signed with the classical
+/// key); after that the chain rejects classical signatures for the account.  Experimental (proof
+/// of concept).
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
 #[derive(Clone)]
 pub struct UpgradedPqPair<P> {
   /// The post-quantum key pair.
@@ -313,16 +336,38 @@ pub struct UpgradedPqPair<P> {
   pub account: AccountId,
 }
 
-#[cfg(feature = "experimental_pqc")]
-impl<P: crate::signatures::TxSigner + Clone + Send + Sync + 'static> KeypairSigner
-  for UpgradedPqPair<P>
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl<P> UpgradedPqPair<P>
+where
+  P: sp_core::Pair,
+  P::Public: Into<crate::PqPublicKey>,
+  P::Signature: Into<crate::PqSignature>,
+{
+  /// The key to register for the account.
+  pub fn signer(&self) -> crate::PqMultiSigner {
+    sp_core::Pair::public(&self.pair).into().into()
+  }
+
+  /// The proof of possession for upgrading the account to [`Self::signer`].
+  pub fn upgrade_proof(&self) -> crate::PqSignature {
+    crate::pq::signing::upgrade_proof(&self.pair, &self.signer(), &self.account.into())
+  }
+}
+
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl<P> KeypairSigner for UpgradedPqPair<P>
+where
+  P: sp_core::Pair + Clone + Send + Sync,
+  P::Public: Into<crate::PqPublicKey>,
+  P::Signature: Into<crate::PqSignature>,
+  sp_runtime::pq::SignatureWithKey<P::Public, P::Signature>: Into<MultiSignature>,
 {
   fn account(&self) -> AccountId {
     self.account
   }
 
   fn sign(&self, message: &[u8]) -> MultiSignature {
-    self.pair.sign_for(&self.account.into(), message, false)
+    crate::pq::signing::sign(&self.pair, &self.account.into(), message, false)
   }
 
   fn from_string(_s: &str, _password_override: Option<&str>) -> Result<Self> {
@@ -332,16 +377,17 @@ impl<P: crate::signatures::TxSigner + Clone + Send + Sync + 'static> KeypairSign
   }
 
   fn verify<M: AsRef<[u8]>>(&self, sig: &MultiSignature, message: M) -> Result<bool> {
-    Ok(sig.verify(
+    Ok(verify_with_registered_key(
+      sig,
       message.as_ref(),
-      &self.account.into(),
-      Some(self.pair.signing_key()),
+      self.account,
+      &self.signer(),
     ))
   }
 }
 
 /// Post-quantum (ML-DSA-65) signer.  Experimental (proof of concept).
-#[cfg(feature = "experimental_pqc")]
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
 pub type PqSigner = PairSigner<crate::ml_dsa65::Pair>;
 
 #[derive(Clone)]
@@ -413,5 +459,65 @@ impl<P: KeypairSigner> Signer for PairSigner<P> {
 
   async fn sign(&self, msg: &[u8]) -> Result<MultiSignature> {
     Ok(self.pair.sign(msg))
+  }
+}
+
+#[cfg(all(test, feature = "experimental_pqc", feature = "std"))]
+mod pq_tests {
+  use super::*;
+  use crate::{ml_dsa65, ml_dsa87, HybridPair};
+
+  #[test]
+  fn native_pq_signer_includes_its_key() {
+    let pair = <ml_dsa65::Pair as KeypairSigner>::from_string("//Alice", None).unwrap();
+    let sig = KeypairSigner::sign(&pair, b"payload");
+    match &sig {
+      MultiSignature::MlDsa65(s) => assert_eq!(s.public, Some(sp_core::Pair::public(&pair))),
+      other => panic!("expected ML-DSA-65, got {other:?}"),
+    }
+    assert!(pair.verify(&sig, b"payload").unwrap());
+    assert!(!pair.verify(&sig, b"other").unwrap());
+    // The account is the key's native account, not a classical one.
+    let other = <ml_dsa87::Pair as KeypairSigner>::from_string("//Alice", None).unwrap();
+    assert_ne!(
+      KeypairSigner::account(&pair),
+      KeypairSigner::account(&other)
+    );
+    assert!(!other.verify(&sig, b"payload").unwrap());
+  }
+
+  #[test]
+  fn hybrid_signer_signs_for_the_classical_account() {
+    let ec = <sp_core::sr25519::Pair as sp_core::Pair>::from_string("//Alice", None).unwrap();
+    let pq = <ml_dsa65::Pair as sp_core::Pair>::from_string("//Alice", None).unwrap();
+    let pair = HybridPair::new(ec.clone(), pq);
+    assert_eq!(KeypairSigner::account(&pair), KeypairSigner::account(&ec));
+    let sig = KeypairSigner::sign(&pair, b"payload");
+    assert!(matches!(sig, MultiSignature::Hybrid(_)));
+    assert!(KeypairSigner::verify(&pair, &sig, b"payload").unwrap());
+    assert!(!KeypairSigner::verify(&pair, &sig, b"other").unwrap());
+    // A classical signature doesn't verify against the hybrid key.
+    let classical = KeypairSigner::sign(&ec, b"payload");
+    assert!(!KeypairSigner::verify(&pair, &classical, b"payload").unwrap());
+  }
+
+  #[test]
+  fn upgraded_pq_signer_leaves_its_key_out() {
+    let ec = <sp_core::sr25519::Pair as sp_core::Pair>::from_string("//Bob", None).unwrap();
+    let pair = UpgradedPqPair {
+      pair: <ml_dsa87::Pair as sp_core::Pair>::from_string("//Bob", None).unwrap(),
+      account: KeypairSigner::account(&ec),
+    };
+    let sig = KeypairSigner::sign(&pair, b"payload");
+    match &sig {
+      MultiSignature::MlDsa87(s) => assert_eq!(s.public, None),
+      other => panic!("expected ML-DSA-87, got {other:?}"),
+    }
+    assert!(pair.verify(&sig, b"payload").unwrap());
+    assert!(!pair.verify(&sig, b"other").unwrap());
+    // The upgrade proof verifies for the account and key.
+    assert!(pair
+      .signer()
+      .verify_upgrade_proof(&pair.account.into(), &pair.upgrade_proof()));
   }
 }
