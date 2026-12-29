@@ -76,6 +76,13 @@ sp-core = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch 
 sp-io = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
 sp-runtime = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
 sp-crypto-hashing = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+# The fork's `sp-core`/`sp-runtime` depend on these: patch them too, so there is one copy of each
+# (two `sp-application-crypto`s break `--features wasm`: only one gets `full_crypto`).
+sp-application-crypto = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-arithmetic = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-debug-derive = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-std = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-weights = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
 
 [dependencies]
 log = "0.4"
