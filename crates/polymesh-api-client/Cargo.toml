@@ -80,12 +80,13 @@ type_info = [
   "primitive-types/scale-info"
 ]
 
-# Experimental: post-quantum (ML-DSA-65, ML-DSA-87) and hybrid signatures: the runtime's
+# Experimental: post-quantum (ML-DSA-44/65/87, FN-DSA-512/1024, SLH-DSA-SHA2-128s/192s/256s) and
+# hybrid signatures: the runtime's
 # `sp_runtime::pq` types and signing helpers (needs the Polymesh polkadot-sdk fork, see the
 # workspace `[patch.crates-io]`).  Proof of concept: may change in any release.
 experimental_pqc = [
   "sp-core/full_crypto",
-  "sp-runtime/pq-recommended",
+  "sp-runtime/pq-extended",
 ]
 
 # Deprecated: serde support is always enabled.  Kept as a no-op for compatibility.

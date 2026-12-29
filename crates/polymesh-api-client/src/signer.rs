@@ -218,7 +218,8 @@ impl KeypairSigner for subxt_signer::ecdsa::Keypair {
   }
 }
 
-/// Post-quantum key pairs (Substrate's `sp_core` ML-DSA keys), signing for their native account.
+/// Post-quantum key pairs (Substrate's `sp_core` ML-DSA, FN-DSA and SLH-DSA keys), signing for
+/// their native account.
 /// Experimental (proof of concept).
 ///
 /// SURIs work as for other key types (`//Alice`, `<mnemonic>//hard`), but only hard derivation
@@ -262,9 +263,21 @@ fn native_pq_account(public: impl Into<crate::PqMultiSigner>) -> AccountId {
 }
 
 #[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(ml_dsa44);
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
 impl_pq_keypair_signer!(ml_dsa65);
 #[cfg(all(feature = "experimental_pqc", feature = "std"))]
 impl_pq_keypair_signer!(ml_dsa87);
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(fn_dsa512);
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(fn_dsa1024);
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(slh_dsa_sha2_128s);
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(slh_dsa_sha2_192s);
+#[cfg(all(feature = "experimental_pqc", feature = "std"))]
+impl_pq_keypair_signer!(slh_dsa_sha2_256s);
 
 /// Verify `sig` for `account`, whose registered key is `key` (what the chain does once the key is
 /// in its account-key registry).
@@ -484,6 +497,36 @@ mod pq_tests {
       KeypairSigner::account(&other)
     );
     assert!(!other.verify(&sig, b"payload").unwrap());
+  }
+
+  /// Every scheme the chain accepts signs for its native account, with its key included.
+  #[test]
+  fn every_pq_scheme_signs_and_verifies() {
+    fn check<P: KeypairSigner + sp_core::Pair>(name: &str)
+    where
+      P::Public: Into<crate::PqMultiSigner>,
+    {
+      let pair = <P as KeypairSigner>::from_string("//Alice", None).unwrap();
+      let sig = KeypairSigner::sign(&pair, b"payload");
+      assert!(
+        KeypairSigner::verify(&pair, &sig, b"payload").unwrap(),
+        "{name}"
+      );
+      assert!(
+        !KeypairSigner::verify(&pair, &sig, b"other").unwrap(),
+        "{name}"
+      );
+      let account: AccountId = native_pq_account(sp_core::Pair::public(&pair));
+      assert_eq!(KeypairSigner::account(&pair), account, "{name}");
+    }
+    check::<crate::ml_dsa44::Pair>("ML-DSA-44");
+    check::<crate::ml_dsa65::Pair>("ML-DSA-65");
+    check::<crate::ml_dsa87::Pair>("ML-DSA-87");
+    check::<crate::fn_dsa512::Pair>("FN-DSA-512");
+    check::<crate::fn_dsa1024::Pair>("FN-DSA-1024");
+    check::<crate::slh_dsa_sha2_128s::Pair>("SLH-DSA-SHA2-128s");
+    check::<crate::slh_dsa_sha2_192s::Pair>("SLH-DSA-SHA2-192s");
+    check::<crate::slh_dsa_sha2_256s::Pair>("SLH-DSA-SHA2-256s");
   }
 
   #[test]

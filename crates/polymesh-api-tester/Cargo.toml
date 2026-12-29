@@ -19,7 +19,7 @@ no_sudo = ["polymesh-api-client-extras/no_sudo"]
 # Deprecated: Polymesh v8 is the only supported version.  Kept as a no-op for compatibility.
 polymesh_v8 = []
 
-# Experimental: post-quantum (ML-DSA-65, ML-DSA-87) and hybrid signatures.
+# Experimental: post-quantum (ML-DSA, FN-DSA, SLH-DSA) and hybrid signatures.
 # Proof of concept: the API and on-chain formats may change in any release.
 experimental_pqc = ["polymesh-api/experimental_pqc"]
 

@@ -106,6 +106,14 @@ impl AccountSigner {
       s, None,
     )?))
   }
+
+  /// Generate a post-quantum signing key pair of any scheme the client exports (for example
+  /// `polymesh_api::client::slh_dsa_sha2_128s::Pair`) from string `s`.  Experimental.
+  /// Only hard derivation (`//`) is supported.
+  #[cfg(feature = "experimental_pqc")]
+  pub fn from_string_pq<P: KeypairSigner + 'static>(s: &str) -> Result<Self> {
+    Ok(Self::new(<P as KeypairSigner>::from_string(s, None)?))
+  }
 }
 
 impl From<sr25519::Keyring> for AccountSigner {

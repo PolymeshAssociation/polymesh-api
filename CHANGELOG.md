@@ -24,7 +24,8 @@ history.
 
 ### Unreleased
 
-- **Experimental post-quantum signatures.**  ML-DSA-65, ML-DSA-87 and 2-of-2 hybrid
+- **Experimental post-quantum signatures.**  ML-DSA-44/65/87, FN-DSA-512/1024,
+  SLH-DSA-SHA2-128s/192s/256s and 2-of-2 hybrid
   (classical + post-quantum) transaction signatures, with Substrate's `sp_runtime::pq` types
   and `frame-system`'s account-key registry (from the Polymesh polkadot-sdk fork for now).  The
   client, codegen and tester support is behind the new `experimental_pqc` feature, which is

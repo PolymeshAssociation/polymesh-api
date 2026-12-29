@@ -15,7 +15,10 @@ pub use block::*;
 
 /// The post-quantum key pairs the chain accepts.  Experimental.
 #[cfg(feature = "experimental_pqc")]
-pub use sp_core::{ml_dsa65, ml_dsa87};
+pub use sp_core::{
+  fn_dsa1024, fn_dsa512, ml_dsa44, ml_dsa65, ml_dsa87, slh_dsa_sha2_128s, slh_dsa_sha2_192s,
+  slh_dsa_sha2_256s,
+};
 /// Substrate's post-quantum account signatures (`sp_runtime::pq`), including the client signing
 /// helpers (`pq::signing`).  Experimental.
 #[cfg(feature = "experimental_pqc")]
