@@ -21,7 +21,19 @@ pub use sp_core::hashing;
 
 pub use sp_weights;
 
+#[cfg(not(feature = "experimental_pqc"))]
 pub use sp_runtime::MultiSignature;
+
+/// The runtime's transaction signature (Substrate's `sp_runtime::pq::PqMultiSignature`): the
+/// classical `MultiSignature` variants (same encoding) plus the post-quantum and hybrid ones.
+/// Experimental.
+#[cfg(feature = "experimental_pqc")]
+pub use sp_runtime::pq::PqMultiSignature as MultiSignature;
+
+/// Public keys an account can register (`system.upgrade_account_key`,
+/// `system.register_account_key`) and the post-quantum upgrade proof.  Experimental.
+#[cfg(feature = "experimental_pqc")]
+pub use sp_runtime::pq::{HybridKey, PqMultiSigner, PqPublicKey, PqSignature};
 
 // Re-impl `OldWeight`
 #[derive(

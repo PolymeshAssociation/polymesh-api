@@ -215,6 +215,52 @@ mod v14 {
             "sp_runtime::MultiSignature",
             quote!(#api_interface::MultiSignature),
           ),
+          // Substrate's post-quantum account signatures (`sp_runtime::pq`).
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::PqMultiSignature",
+            quote!(#api_interface::MultiSignature),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::PqMultiSigner",
+            quote!(#api_interface::PqMultiSigner),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::PqSignature",
+            quote!(#api_interface::PqSignature),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::PqPublicKey",
+            quote!(#api_interface::pq::PqPublicKey),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::HybridKey",
+            quote!(#api_interface::pq::HybridKey),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::HybridSignature",
+            quote!(#api_interface::pq::HybridSignature),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::EcPublicKey",
+            quote!(#api_interface::pq::EcPublicKey),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::EcSignature",
+            quote!(#api_interface::pq::EcSignature),
+          ),
+          #[cfg(feature = "experimental_pqc")]
+          (
+            "sp_runtime::pq::SignatureWithKey",
+            quote!(#api_interface::pq::SignatureWithKey),
+          ),
           ("sp_runtime::generic::era::Era", quote!(#api_interface::Era)),
           (
             "sp_arithmetic::per_things::Perbill",
@@ -1796,6 +1842,13 @@ mod v14 {
         if let Some(ns_top) = ty_ns.first() {
           // Don't generate code for external types.
           if !self.external_modules.contains(ns_top) {
+            // Substrate's post-quantum signature types are all mapped to the client's own
+            // (`polymesh_api_client::pq`), so nothing uses generated copies, and these wouldn't
+            // compile: serde has no impls for their large (boxed) key and signature arrays.
+            #[cfg(feature = "experimental_pqc")]
+            if ty_ns.join("::") == "sp_runtime::pq" {
+              continue;
+            }
             let (ident, is_runtime_type) = match self.is_runtime_type(ty_path) {
               Some(name) => {
                 ty_ns = &runtime_ns;

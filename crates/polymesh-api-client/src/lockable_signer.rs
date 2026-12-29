@@ -1,7 +1,6 @@
 use core::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
-use sp_runtime::MultiSignature;
 use sp_std::prelude::*;
 
 use tokio::sync::{Mutex, OwnedMutexGuard};

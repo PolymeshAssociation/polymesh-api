@@ -9,6 +9,26 @@ history.  For a summary of changes across all crates, see the
 
 ## [Unreleased]
 
+### Added
+
+- `experimental_pqc` feature.  Experimental (proof of concept): the API and the on-chain
+  formats may change in any release.  With it enabled:
+  - `MultiSignature` is Substrate's `sp_runtime::pq::PqMultiSignature`, which adds
+    post-quantum (ML-DSA-44/65/87, FN-DSA-512/1024, SLH-DSA-SHA2-128s/192s/256s) and hybrid
+    variants to the classical ones (same
+    encoding).  `PqMultiSigner`, `PqPublicKey`, `PqSignature` and `HybridKey` are also
+    exported.  Without it, `MultiSignature` is still `sp_runtime::MultiSignature`.
+  - `pq` (re-export of `sp_runtime::pq`, with the `pq::signing` helpers), the `ml_dsa44`,
+    `ml_dsa65`, `ml_dsa87`, `fn_dsa512`, `fn_dsa1024`, `slh_dsa_sha2_128s`,
+    `slh_dsa_sha2_192s` and `slh_dsa_sha2_256s` modules (`sp_core`) and `HybridPair`.
+  - `KeypairSigner` for the key pairs of all those schemes (native accounts) and hybrid
+    key pairs (the upgraded classical account of their classical key), `UpgradedPqPair` (a
+    single post-quantum key signing for an upgraded classical account, with `signer` and
+    `upgrade_proof` for `system.upgrade_account_key`), and the `PqSigner` (ML-DSA-65) type
+    alias.
+  - Needs the Polymesh polkadot-sdk fork (the workspace patches the crates.io `sp-*` crates
+    to it) until the post-quantum support is in a Substrate release.
+
 ### Changed
 
 - `Extra` always decodes the `CheckMetadataHash` mode, as used by Polymesh v8.

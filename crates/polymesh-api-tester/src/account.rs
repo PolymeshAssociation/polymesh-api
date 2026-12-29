@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use sp_keyring::{ed25519, sr25519};
-use sp_runtime::MultiSignature;
 
-use polymesh_api::client::{AccountId, KeypairSigner, LockableSigner, PairSigner, Signer};
+#[cfg(feature = "experimental_pqc")]
+use polymesh_api::client::{ml_dsa65, ml_dsa87};
+use polymesh_api::client::{
+  AccountId, KeypairSigner, LockableSigner, MultiSignature, PairSigner, Signer,
+};
 
 use crate::error::Result;
 use crate::Db;
@@ -82,6 +85,34 @@ impl AccountSigner {
     Ok(Self::new(
       <sr25519::sr25519::Pair as KeypairSigner>::from_string(s, None)?,
     ))
+  }
+
+  /// Generate a post-quantum (ML-DSA-65) signing key pair from string `s`.
+  /// Experimental.
+  /// Only hard derivation (`//`) is supported.
+  #[cfg(feature = "experimental_pqc")]
+  pub fn from_string_ml_dsa65(s: &str) -> Result<Self> {
+    Ok(Self::new(<ml_dsa65::Pair as KeypairSigner>::from_string(
+      s, None,
+    )?))
+  }
+
+  /// Generate a post-quantum (ML-DSA-87) signing key pair from string `s`.
+  /// Experimental.
+  /// Only hard derivation (`//`) is supported.
+  #[cfg(feature = "experimental_pqc")]
+  pub fn from_string_ml_dsa87(s: &str) -> Result<Self> {
+    Ok(Self::new(<ml_dsa87::Pair as KeypairSigner>::from_string(
+      s, None,
+    )?))
+  }
+
+  /// Generate a post-quantum signing key pair of any scheme the client exports (for example
+  /// `polymesh_api::client::slh_dsa_sha2_128s::Pair`) from string `s`.  Experimental.
+  /// Only hard derivation (`//`) is supported.
+  #[cfg(feature = "experimental_pqc")]
+  pub fn from_string_pq<P: KeypairSigner + 'static>(s: &str) -> Result<Self> {
+    Ok(Self::new(<P as KeypairSigner>::from_string(s, None)?))
   }
 }
 

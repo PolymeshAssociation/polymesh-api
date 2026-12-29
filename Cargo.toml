@@ -15,6 +15,7 @@ members = [
   "crates/polymesh-api-codegen",
   "crates/polymesh-api-client",
   "crates/polymesh-api-client-extras",
+  "crates/polymesh-signatures",
   "crates/polymesh-api-tester",
   "crates/polymesh-offline-signer",
   "crates/polymesh-tools",
@@ -42,6 +43,7 @@ polymesh-api-codegen-macro = { version = "3.9.0", path = "crates/polymesh-api-co
 polymesh-api = { version = "3.15.0", path = "./", default-features = false }
 polymesh-api-client-extras = { version = "3.8.0", path = "crates/polymesh-api-client-extras", default-features = false }
 polymesh-api-tester = { version = "0.13.0", path = "crates/polymesh-api-tester", default-features = false }
+polymesh-signatures = { version = "0.1.0", path = "crates/polymesh-signatures", default-features = false }
 
 # Substrate shared deps.
 frame-metadata = { version = "=15.1.0", default-features = false }
@@ -66,6 +68,21 @@ serde-big-array = { version = "0.4.1" }
 serde = { version = "1.0" }
 impl-serde = { version = "0.3.1", default-features = false }
 async-trait = { version = "0.1" }
+
+# ---- PQC POC ONLY: the post-quantum signature types (`sp_runtime::pq`) and account-key registry
+# are on the Polymesh polkadot-sdk fork, not on crates.io yet.  Revert before merging. ----
+[patch.crates-io]
+sp-core = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-io = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-runtime = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-crypto-hashing = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+# The fork's `sp-core`/`sp-runtime` depend on these: patch them too, so there is one copy of each
+# (two `sp-application-crypto`s break `--features wasm`: only one gets `full_crypto`).
+sp-application-crypto = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-arithmetic = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-debug-derive = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-std = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
+sp-weights = { git = "https://github.com/PolymeshAssociation/polkadot-sdk", branch = "polymesh-v8-stable2603-7-pqc" }
 
 [dependencies]
 log = "0.4"
@@ -97,6 +114,14 @@ default = [ "std", "rpc", "serde", "v14" ]
 
 # Deprecated: Polymesh v8 is the only supported version.  Kept as a no-op for compatibility.
 polymesh_v8 = []
+
+# Experimental: post-quantum (ML-DSA, FN-DSA, SLH-DSA) and hybrid signatures, with Substrate's
+# `sp_runtime::pq` types.  Proof of concept: the API and on-chain formats may change in any release.
+experimental_pqc = [
+  "rpc",
+  "polymesh-api-client/experimental_pqc",
+  "polymesh-api-codegen-macro/experimental_pqc",
+]
 
 # Download the chain metadata from a RPC node.
 download_metadata = [
